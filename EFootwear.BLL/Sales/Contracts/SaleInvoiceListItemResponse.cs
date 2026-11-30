@@ -13,7 +13,6 @@ public sealed record SaleInvoiceListItemResponse(
     string? SalesmanName,
     long NetAmount,
     long PaidAmount,
-    long OutstandingAmount,
     string StatusCode,
     bool IsPartOfExchange,
     string? VoidReason,

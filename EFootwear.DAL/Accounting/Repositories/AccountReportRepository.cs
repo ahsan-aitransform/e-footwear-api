@@ -87,7 +87,6 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
             new AccountBalanceTypeOptionResponse(AccountReportRules.MainTypeFilterPrefix + mainType.Code, mainType.DisplayName)));
         options.AddRange(groups.Select(group =>
             new AccountBalanceTypeOptionResponse(AccountReportRules.GroupFilterPrefix + group.GroupCode, $"{group.GroupCode} {group.Name}")));
-        options.Add(new AccountBalanceTypeOptionResponse(AccountReportRules.ContactsFilterPrefix + ContactKindCodes.Customer, "Customers"));
         options.Add(new AccountBalanceTypeOptionResponse(AccountReportRules.ContactsFilterPrefix + ContactKindCodes.Vendor, "Vendors"));
         options.Add(new AccountBalanceTypeOptionResponse(AccountReportRules.ContactsFilterPrefix + ContactKindCodes.Staff, "Staff"));
         return options;
@@ -155,12 +154,11 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
         {
             contactKindCode = accountTypeFilter[AccountReportRules.ContactsFilterPrefix.Length..];
             var userId = currentUser.UserId;
-            // No report function exists for customer, vendor and staff balances as on a date: apply the same permission check the other account reports get from the database.
+            // No report function exists for vendor and staff balances as on a date: apply the same permission check the other account reports get from the database.
             await databaseContext.Database.ExecuteSqlAsync($"select sec.require_permission({companyId}, {userId}, {AccountPermissionCode})", cancellationToken);
             // The table and the column are chosen from fixed names (never from user input), so they are safe to put into the SQL text.
             var (contactTable, ownerColumn, typeTitle) = contactKindCode switch
             {
-                ContactKindCodes.Customer => ("contacts.customers", "customer_id", "Customer"),
                 ContactKindCodes.Vendor => ("contacts.vendors", "vendor_id", "Vendor"),
                 _ => ("contacts.staff", "staff_id", "Staff"),
             };
@@ -204,7 +202,7 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
             _ => true,
         }).ToList();
         var rows = shown.Select(row => new AccountBalanceRowResponse(
-            row.AccountId, contactKindCode == ContactKindCodes.Customer ? row.ContactId : null, contactKindCode == ContactKindCodes.Vendor ? row.ContactId : null,
+            row.AccountId, null, contactKindCode == ContactKindCodes.Vendor ? row.ContactId : null,
             contactKindCode == ContactKindCodes.Staff ? row.ContactId : null, row.Code, row.Title, row.TypeTitle, Math.Max(row.Balance, 0), Math.Max(-row.Balance, 0))).ToList();
         return new AccountBalanceReportResponse(asOfDate, storeId, accountTypeFilter, amountTypeFilter, rows,
                                                 rows.Sum(row => row.DebitAmount), rows.Sum(row => row.CreditAmount));

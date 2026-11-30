@@ -18,7 +18,7 @@ public static class AccountReportRules
 
     public const int TypeCodeMaximumLength = 40;
 
-    /// <summary>Checks the Account Type filter of the Account Balance report: MAIN_TYPE:&lt;code&gt;, GROUP:&lt;3 digits&gt; or CONTACTS:&lt;CUSTOMER, VENDOR or STAFF&gt;.</summary>
+    /// <summary>Checks the Account Type filter of the Account Balance report: MAIN_TYPE:&lt;code&gt;, GROUP:&lt;3 digits&gt; or CONTACTS:&lt;VENDOR or STAFF&gt; (customers get no credit).</summary>
     public static void EnsureAccountTypeFilterIsValid(string? filterCode)
     {
         if (string.IsNullOrWhiteSpace(filterCode))
@@ -36,7 +36,7 @@ public static class AccountReportRules
                 throw new DomainException(ErrorKind.Validation, "That account group does not exist.");
             return;
         }
-        if (filterCode.StartsWith(ContactsFilterPrefix, StringComparison.Ordinal) && ContactKindCodes.IsValid(filterCode[ContactsFilterPrefix.Length..]))
+        if (filterCode.StartsWith(ContactsFilterPrefix, StringComparison.Ordinal) && filterCode[ContactsFilterPrefix.Length..] is ContactKindCodes.Vendor or ContactKindCodes.Staff)
             return;
         throw new DomainException(ErrorKind.Validation, "That account type is not valid.");
     }

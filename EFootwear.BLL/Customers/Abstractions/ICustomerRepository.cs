@@ -19,7 +19,7 @@ public interface ICustomerRepository
     Task<Guid?> FindActiveIdByNameAndPhoneAsync(string name, string phone, CancellationToken cancellationToken);
 
     /// <summary>Inserts the customer and saves, so later steps in the same transaction can refer to its id.</summary>
-    Task<Guid> AddAsync(CustomerWriteRecord record, string code, Guid createdBy, CancellationToken cancellationToken);
+    Task<Guid> AddAsync(CustomerWriteRecord record, Guid createdBy, CancellationToken cancellationToken);
 
     Task UpdateAsync(Guid customerId, CustomerWriteRecord record, long rowVersion, CancellationToken cancellationToken);
     Task SoftDeleteAsync(Guid customerId, Guid deletedBy, CancellationToken cancellationToken);

@@ -40,7 +40,7 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
             "select coalesce(sum(debit - credit), 0)::bigint from acct.journal_lines where company_id = $1 and account_id = $2", companyId, accountId);
 
     [Fact]
-    public async Task The_head_office_sheet_lists_accounts_customers_vendors_and_staff_but_not_the_accounts_the_system_manages()
+    public async Task The_head_office_sheet_lists_accounts_vendors_and_staff_but_no_customers_and_not_the_accounts_the_system_manages()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
         var sheet = await GetSheetAsync(scenario.OwnerClient, Guid.Empty);
@@ -49,7 +49,8 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
         Assert.Contains("1010", codes);     // cash in hand (head office)
         Assert.Contains("1020", codes);     // bank
         Assert.Contains("3010", codes);     // capital
-        Assert.Contains("WALKIN", codes);   // the default customer is listed with the head office
+        Assert.All(sheet.GetProperty("rows").EnumerateArray(),
+            row => Assert.Equal(JsonValueKind.Null, row.GetProperty("customerId").ValueKind));   // customers get no credit, not even "Cash Sale"
         Assert.DoesNotContain("5020", codes);   // stock on hand: opening stock belongs to inventory
         Assert.DoesNotContain("5010", codes);   // stock in transit
         Assert.DoesNotContain("3020", codes);   // opening balance equity itself
@@ -67,7 +68,6 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
         Assert.Contains("CASH-S1", codes);
         Assert.DoesNotContain("1010", codes);
         Assert.DoesNotContain("STOCK-S1", codes);   // the store's stock account is managed through inventory
-        Assert.DoesNotContain("WALKIN", codes);
     }
 
     [Fact]
@@ -131,27 +131,16 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task A_customer_opening_balance_shows_in_the_customer_balance_and_matches_the_ledger()
+    public async Task A_customer_cannot_be_given_an_opening_balance()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
         var customerId = await ContactTestHelpers.CreateCustomerAsync(scenario.OwnerClient, "Ali Traders");
 
-        await TestScenarioBuilder.EnsureSuccessAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01", CustomerLine(customerId, 5_000, 0))));
+        var response = await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01", CustomerLine(customerId, 5_000, 0)));
 
-        var customer = await ContactTestHelpers.GetCustomerAsync(scenario.OwnerClient, customerId);
-        Assert.Equal(5_000, customer.GetProperty("balanceAmount").GetInt64());
-        Assert.Equal("DEBIT", customer.GetProperty("openingBalance").GetProperty("sideCode").GetString());
-        Assert.Equal(5_000, customer.GetProperty("openingBalance").GetProperty("amount").GetInt64());
-
-        var projection = await environment.Database.QueryScalarAsOwnerAsync<long>(
-            "select balance from contacts.customer_balances where company_id = $1 and customer_id = $2", scenario.CompanyId, customerId);
-        var fromJournal = await environment.Database.QueryScalarAsOwnerAsync<long>(
-            "select coalesce(sum(debit - credit), 0)::bigint from acct.journal_lines where company_id = $1 and customer_id = $2", scenario.CompanyId, customerId);
-        Assert.Equal(fromJournal, projection);
-
-        // changing it to a credit balance flips the customer balance (reverse and repost)
-        await TestScenarioBuilder.EnsureSuccessAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01", CustomerLine(customerId, 0, 2_500))));
-        Assert.Equal(-2_500, (await ContactTestHelpers.GetCustomerAsync(scenario.OwnerClient, customerId)).GetProperty("balanceAmount").GetInt64());
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(0L, await environment.Database.QueryScalarAsOwnerAsync<long>(
+            "select count(*) from acct.journal_lines where company_id = $1 and customer_id = $2", scenario.CompanyId, customerId));
     }
 
     [Fact]

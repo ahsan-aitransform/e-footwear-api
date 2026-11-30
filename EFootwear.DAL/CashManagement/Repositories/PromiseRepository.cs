@@ -95,19 +95,6 @@ public sealed class PromiseRepository(DatabaseSession databaseSession, ICurrentU
         databaseContext.Entry(promise).Property(entity => entity.RowVersion).OriginalValue = rowVersion;
     }
 
-    public async Task<CustomerBalanceResponse?> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken)
-    {
-        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
-        var companyId = currentUser.CompanyId;
-        var customer = await (from candidate in databaseContext.Customers.AsNoTracking()
-                              where candidate.CompanyId == companyId && candidate.Id == customerId && !candidate.IsDeleted
-                              join balance in databaseContext.CustomerBalances.AsNoTracking() on new { candidate.CompanyId, CustomerId = candidate.Id } equals new { balance.CompanyId, balance.CustomerId } into balanceGroup
-                              from balance in balanceGroup.DefaultIfEmpty()
-                              select new { candidate.Id, candidate.Name, BalanceAmount = balance == null ? 0 : balance.Balance })
-            .SingleOrDefaultAsync(cancellationToken);
-        return customer is null ? null : new CustomerBalanceResponse(customer.Id, customer.Name, customer.BalanceAmount);
-    }
-
     public async Task<bool> IsActiveCustomerAsync(Guid customerId, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);

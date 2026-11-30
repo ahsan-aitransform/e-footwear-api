@@ -122,7 +122,7 @@ public class ShoppingBagApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task Void_and_re_enter_swaps_the_bags_and_a_return_brings_none_back()
+    public async Task Void_and_re_enter_swaps_the_bags_and_an_exchange_brings_none_back()
     {
         var (scenario, item, cashAccountId) = await NewShopAsync(bags: 4);
         var sale = await PostSaleAsync(scenario.OwnerClient, SaleWithBags(scenario.FirstStoreId, item, cashAccountId, 4));
@@ -137,10 +137,10 @@ public class ShoppingBagApiTests(ApiTestEnvironment environment)
         Assert.Equal(1, corrected.GetProperty("shoppingBagCount").GetInt32());
         Assert.Equal(3, await BagsAsync(scenario.OwnerClient, scenario.FirstStoreId));
 
-        var returned = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SaleReturnsUrl,
-            ReturnBody(scenario.FirstStoreId, [ReturnedLine(FirstLineId(corrected), 1)]));
+        var exchange = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, ExchangesUrl,
+            SameArticleExchangeBody(scenario.FirstStoreId, item, FirstLineId(corrected), 1));
 
-        Assert.Equal(0, returned.GetProperty("shoppingBagCount").GetInt32());
+        Assert.Equal(0, exchange.GetProperty("returnInvoice").GetProperty("shoppingBagCount").GetInt32());
         Assert.Equal(3, await BagsAsync(scenario.OwnerClient, scenario.FirstStoreId));
     }
 

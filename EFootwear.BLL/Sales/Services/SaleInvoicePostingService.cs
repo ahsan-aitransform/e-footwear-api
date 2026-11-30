@@ -37,27 +37,6 @@ public sealed class SaleInvoicePostingService(
         return invoice;
     }
 
-    public async Task<SaleInvoiceResponse> CreateReturnAsync(CreateSaleReturnRequest request, CancellationToken cancellationToken)
-    {
-        EnsureStoreAccess(request.StoreId);
-        SaleRequestValidator.EnsureSaleHeaderIsWellFormed(request.ClientTransactionId, request.ReturnDate, request.Description, null, null);
-        SaleRequestValidator.EnsureReturnedLinesAreWellFormed(request.Lines);
-        await EnsureReturnedQuantitiesAreAvailableAsync(request.Lines, cancellationToken);
-
-        var cleanedRequest = request with
-        {
-            Description = SaleRules.CleanOptionalText(request.Description, SaleRules.DescriptionMaximumLength, "The description"),
-            Lines = CleanReturnedLines(request.Lines),
-        };
-        var invoiceId = await postingRepository.PostReturnAsync(cleanedRequest, cancellationToken);
-        await unitOfWork.CommitAsync(cancellationToken);
-
-        var invoice = await GetPostedInvoiceAsync(invoiceId, cancellationToken);
-        logger.LogInformation("Return invoice {InvoiceNumber} ({InvoiceId}) of {NetAmount} rupees posted in store {StoreId} of company {CompanyId} by user {UserId}",
-            invoice.InvoiceNumber, invoice.Id, invoice.NetAmount, invoice.StoreId, currentUser.CompanyId, currentUser.UserId);
-        return invoice;
-    }
-
     public async Task<ExchangeResponse> CreateExchangeAsync(CreateExchangeRequest request, CancellationToken cancellationToken)
     {
         EnsureStoreAccess(request.StoreId);

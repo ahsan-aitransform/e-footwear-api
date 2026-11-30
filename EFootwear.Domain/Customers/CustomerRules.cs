@@ -2,11 +2,9 @@ using System.Text.RegularExpressions;
 
 namespace EFootwear.Domain.Customers;
 
-/// <summary>Facts about customers: the walk-in customer is created by the database for every company and has no phone number.</summary>
+/// <summary>Rules about the fields of a customer.</summary>
 public static partial class CustomerRules
 {
-    public const string WalkInCustomerCode = "WALKIN";
-
     // 13 digits, typed either without dashes or as 12345-1234567-1.
     [GeneratedRegex(@"^([0-9]{13}|[0-9]{5}-[0-9]{7}-[0-9])$")]
     private static partial Regex CnicPattern();

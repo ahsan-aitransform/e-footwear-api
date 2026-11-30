@@ -5,17 +5,16 @@ namespace EFootwear.Domain.Customers;
 
 /// <summary>
 /// A customer. Table: contacts.customers. The name and phone are required by the screens and the API; the table keeps the phone
-/// nullable because the walk-in customer "Cash Sale" (code WALKIN) and older rows may have none.
-/// The customer NEVER stores a balance: what the customer owes is derived from the journal (contacts.customer_balances is a
-/// projection kept by the database). Rows are soft-deleted.
+/// nullable because the walk-in customer "Cash Sale" and older rows may have none. Customers get no credit, so there is no balance
+/// and no code. Rows are soft-deleted.
 /// </summary>
 public sealed class Customer : IHasRowVersion
 {
     public Guid CompanyId { get; set; }
     public Guid Id { get; set; }
 
-    /// <summary>Generated automatically (103 plus a serial, for example 10300067).</summary>
-    public string Code { get; set; } = "";
+    /// <summary>True for the one "Cash Sale" customer of a company, made by the database. It cannot be edited or deleted.</summary>
+    public bool IsWalkIn { get; set; }
 
     public string Name { get; set; } = "";
     public string? Phone { get; set; }

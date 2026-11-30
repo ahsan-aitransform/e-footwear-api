@@ -17,8 +17,6 @@ public interface IPromiseRepository
     /// <summary>"Delete" of the docx: the promise is cancelled, never removed, so the history stays.</summary>
     Task CancelAsync(Guid promiseId, long rowVersion, CancellationToken cancellationToken);
 
-    Task<CustomerBalanceResponse?> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken);
-
     /// <summary>True when the customer exists, is not deleted and is active.</summary>
     Task<bool> IsActiveCustomerAsync(Guid customerId, CancellationToken cancellationToken);
 }

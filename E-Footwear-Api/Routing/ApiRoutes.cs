@@ -208,11 +208,6 @@ public static class ApiRoutes
         public const string CustomerById = "{customerId:guid}";
     }
 
-    public static class CustomerLedger
-    {
-        public const string Root = VersionPrefix + "/customer-ledger";
-    }
-
     /// <summary>Vendors: New Vendor, View Vendors and the vendor account detail.</summary>
     public static class Vendors
     {
@@ -245,7 +240,6 @@ public static class ApiRoutes
     {
         public const string Root = VersionPrefix + "/promises";
         public const string PromiseById = "{promiseId:guid}";
-        public const string CustomerBalance = "customers/{customerId:guid}/balance";
     }
 
     /// <summary>End-of-day cash counts: the Cash Calculator and View Cash Detail (docx 3.6, 3.7).</summary>
@@ -464,9 +458,6 @@ public static class ApiRoutes
         public const string NewSalePaymentAccounts = NewSale + "/" + PaymentAccountsTail;
         public const string NewSalePosTerminals = NewSale + "/" + PosTerminalsTail;
 
-        public const string SaleReturns = "sale-returns";
-        public const string SaleReturnEntryContext = SaleReturns + "/" + EntryContextTail;
-        public const string SaleReturnInvoiceByNumber = SaleReturns + "/" + InvoiceByNumberTail;
 
         public const string Exchanges = "exchanges";
         public const string ExchangeEntryContext = Exchanges + "/" + EntryContextTail;

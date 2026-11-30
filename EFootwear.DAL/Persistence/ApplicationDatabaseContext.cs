@@ -46,7 +46,6 @@ public sealed class ApplicationDatabaseContext(DbContextOptions<ApplicationDatab
     public DbSet<AccountGroup> AccountGroups => Set<AccountGroup>();
     public DbSet<GeneralLedgerAccount> GeneralLedgerAccounts => Set<GeneralLedgerAccount>();
     public DbSet<Customer> Customers => Set<Customer>();
-    public DbSet<CustomerBalance> CustomerBalances => Set<CustomerBalance>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<VendorBalance> VendorBalances => Set<VendorBalance>();
     public DbSet<StaffMember> StaffMembers => Set<StaffMember>();

@@ -35,7 +35,6 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
                    cast(i.line_discount_amount + i.bill_discount_amount as bigint) as "DiscountAmount",
                    cast(i.tax_amount as bigint) as "TaxAmount", cast(i.net_amount as bigint) as "NetAmount",
                    cast(i.paid_amount as bigint) as "PaidAmount", cast(i.change_amount as bigint) as "CashReturnedAmount",
-                   cast(i.credit_amount as bigint) as "OutstandingAmount",
                    i.status as "StatusCode", i.void_reason as "VoidReason", i.voided_at as "VoidedAt", voider.full_name as "VoidedByName",
                    creator.full_name as "CreatedByName",
                    i.original_invoice_id as "OriginalInvoiceId", original.invoice_no as "OriginalInvoiceNumber",
@@ -100,7 +99,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
             header.Id, header.StoreId, header.StoreName, header.DocumentTypeCode, header.InvoiceNumber, header.DailyBillNumber, header.SaleDate,
             header.OccurredAt, header.CustomerId, header.CustomerName, header.WalkInCustomerName, header.WalkInCustomerMobile,
             header.SalesmanStaffId, header.SalesmanName, header.PosTerminalLabel, header.Description, header.GrossAmount, header.DiscountAmount,
-            header.TaxAmount, header.NetAmount, header.PaidAmount, header.CashReturnedAmount, header.OutstandingAmount, header.StatusCode,
+            header.TaxAmount, header.NetAmount, header.PaidAmount, header.CashReturnedAmount, header.StatusCode,
             header.VoidReason, header.VoidedAt, header.VoidedByName, header.CreatedByName, header.OriginalInvoiceId, header.OriginalInvoiceNumber,
             header.RelatedInvoiceId, header.RelatedInvoiceNumber, header.ReplacesInvoiceId, header.ReplacesInvoiceNumber, header.RowVersion, lines, payments, header.ShoppingBagCount);
     }
@@ -145,7 +144,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
             select i.id as "Id", i.store_id as "StoreId", s.name as "StoreName", i.doc_type as "DocumentTypeCode", i.invoice_no as "InvoiceNumber",
                    i.daily_bill_no as "DailyBillNumber", i.sale_date as "SaleDate", customer.name as "CustomerName", i.walkin_name as "WalkInCustomerName",
                    salesman.name as "SalesmanName", cast(i.net_amount as bigint) as "NetAmount", cast(i.paid_amount as bigint) as "PaidAmount",
-                   cast(i.credit_amount as bigint) as "OutstandingAmount", i.status as "StatusCode",
+                   i.status as "StatusCode",
                    (i.related_invoice_id is not null) as "IsPartOfExchange", i.void_reason as "VoidReason", i.voided_at as "VoidedAt",
                    voider.full_name as "VoidedByName"
               from sales.invoices i
@@ -179,7 +178,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
 
         var items = rows.Select(row => new SaleInvoiceListItemResponse(
             row.Id, row.StoreId, row.StoreName, row.DocumentTypeCode, row.InvoiceNumber, row.DailyBillNumber, row.SaleDate, row.CustomerName,
-            row.WalkInCustomerName, row.SalesmanName, row.NetAmount, row.PaidAmount, row.OutstandingAmount, row.StatusCode, row.IsPartOfExchange,
+            row.WalkInCustomerName, row.SalesmanName, row.NetAmount, row.PaidAmount, row.StatusCode, row.IsPartOfExchange,
             row.VoidReason, row.VoidedAt, row.VoidedByName)).ToList();
         return new PagedResult<SaleInvoiceListItemResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, totalCount);
     }
@@ -228,7 +227,6 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
 
         var items = invoices.Items.Select(invoice => new SaleCustomerPurchaseResponse(
             invoice.Id, invoice.StoreName, invoice.DocumentTypeCode, invoice.InvoiceNumber, invoice.SaleDate, invoice.NetAmount, invoice.PaidAmount,
-            invoice.OutstandingAmount,
             linesByInvoice[invoice.Id].Select(row => new SaleCustomerPurchaseLineResponse(
                 row.LineId, row.ProductName, row.SizeCode, row.ColorName, row.Quantity, row.UnitPrice, row.NetAmount)).ToList())).ToList();
         return new PagedResult<SaleCustomerPurchaseResponse>(items, invoices.PageNumber, invoices.PageSize, invoices.TotalItemCount);
@@ -356,19 +354,16 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
         var rows = await databaseContext.Database.SqlQuery<CustomerRow>($"""
-            select p.id as "CustomerId", p.code as "Code", p.name as "Name", p.phone as "PhoneNumber",
-                   cast(coalesce(b.balance, 0) as bigint) as "BalanceAmount"
+            select p.id as "CustomerId", p.name as "Name", p.phone as "PhoneNumber"
               from contacts.customers p
-              left join contacts.customer_balances b on b.company_id = p.company_id and b.customer_id = p.id
-             where p.company_id = {companyId} and not p.is_deleted and p.status = 'ACTIVE' and p.code <> 'WALKIN'
+             where p.company_id = {companyId} and not p.is_deleted and p.status = 'ACTIVE' and not p.is_walk_in
                and (cast({searchText} as text) is null
                     or position(lower(cast({searchText} as text)) in lower(p.name)) > 0
-                    or position(lower(cast({searchText} as text)) in lower(p.code)) > 0
                     or position(lower(cast({searchText} as text)) in lower(coalesce(p.phone, ''))) > 0)
              order by p.name
              limit {limit}
             """).ToListAsync(cancellationToken);
-        return rows.Select(row => new SaleCustomerLookupResponse(row.CustomerId, row.Code, row.Name, row.PhoneNumber, row.BalanceAmount)).ToList();
+        return rows.Select(row => new SaleCustomerLookupResponse(row.CustomerId, row.Name, row.PhoneNumber)).ToList();
     }
 
     public async Task<IReadOnlyList<SaleSalesmanLookupResponse>> ListSalesmenAsync(Guid storeId, CancellationToken cancellationToken)
@@ -472,7 +467,6 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         public long NetAmount { get; set; }
         public long PaidAmount { get; set; }
         public long CashReturnedAmount { get; set; }
-        public long OutstandingAmount { get; set; }
         public string StatusCode { get; set; } = "";
         public string? VoidReason { get; set; }
         public DateTimeOffset? VoidedAt { get; set; }
@@ -550,7 +544,6 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         public string? SalesmanName { get; set; }
         public long NetAmount { get; set; }
         public long PaidAmount { get; set; }
-        public long OutstandingAmount { get; set; }
         public string StatusCode { get; set; } = "";
         public bool IsPartOfExchange { get; set; }
         public string? VoidReason { get; set; }
@@ -614,10 +607,8 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
     private sealed class CustomerRow
     {
         public Guid CustomerId { get; set; }
-        public string Code { get; set; } = "";
         public string Name { get; set; } = "";
         public string? PhoneNumber { get; set; }
-        public long BalanceAmount { get; set; }
     }
 
     private sealed class SalesmanRow

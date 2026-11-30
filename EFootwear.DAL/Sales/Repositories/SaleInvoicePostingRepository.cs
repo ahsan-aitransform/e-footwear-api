@@ -34,8 +34,7 @@ public sealed class SaleInvoicePostingRepository(DatabaseSession databaseSession
             select sales.post_sale_invoice({companyId}, {request.StoreId}, {request.SaleDate}, {request.ClientTransactionId},
                                            {request.CustomerId}, {request.SalesmanStaffId}, {request.WalkInCustomerName}, {request.WalkInCustomerMobile},
                                            {request.PosTerminalDeviceId}, {request.Description}, cast({linesJson} as jsonb), cast({paymentsJson} as jsonb),
-                                           {request.CashReturnedAmount}, {priceChangePermission}, {discountPermission}, {replacedInvoiceId}, {replaceReason},
-                                           {false}) as "Value"
+                                           {request.CashReturnedAmount}, {priceChangePermission}, {discountPermission}, {replacedInvoiceId}, {replaceReason}) as "Value"
             """).SingleAsync(cancellationToken));
         // The bags leave the store in the same transaction, so a sale is never saved without them (migration 1508; a retried sale takes none).
         if (request.ShoppingBagCount > 0)
@@ -47,18 +46,6 @@ public sealed class SaleInvoicePostingRepository(DatabaseSession databaseSession
                 """).SingleAsync(cancellationToken);
         }
         return invoiceId;
-    }
-
-    public async Task<Guid> PostReturnAsync(CreateSaleReturnRequest request, CancellationToken cancellationToken)
-    {
-        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
-        var companyId = currentUser.CompanyId;
-        var linesJson = ReturnedLinesToJson(request.Lines);
-
-        return await RunAsync(async () => await databaseContext.Database.SqlQuery<Guid>($"""
-            select sales.post_return_invoice({companyId}, {request.StoreId}, {request.ReturnDate}, {request.ClientTransactionId}, {request.CustomerId},
-                                             {request.Description}, cast({linesJson} as jsonb)) as "Value"
-            """).SingleAsync(cancellationToken));
     }
 
     public async Task<(Guid ReturnInvoiceId, Guid SaleInvoiceId)> PostExchangeAsync(CreateExchangeRequest request, CancellationToken cancellationToken)

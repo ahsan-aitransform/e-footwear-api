@@ -12,8 +12,6 @@ public interface ISaleInvoicePostingRepository
     /// <summary>Posts a sale. With <paramref name="replacedInvoiceId"/> the old invoice is voided first (void and re-enter). A repeated client transaction id returns the first invoice.</summary>
     Task<Guid> PostSaleAsync(CreateSaleInvoiceRequest request, Guid? replacedInvoiceId, string? replaceReason, CancellationToken cancellationToken);
 
-    Task<Guid> PostReturnAsync(CreateSaleReturnRequest request, CancellationToken cancellationToken);
-
     Task<(Guid ReturnInvoiceId, Guid SaleInvoiceId)> PostExchangeAsync(CreateExchangeRequest request, CancellationToken cancellationToken);
 
     /// <summary>Voids an invoice (and the other half of its exchange). Returns how many invoices were voided.</summary>

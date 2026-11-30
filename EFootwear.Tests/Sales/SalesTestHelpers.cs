@@ -14,7 +14,6 @@ public static class SalesTestHelpers
 
     public static readonly string SalesUrl = TestScenarioBuilder.Url(ApiRoutes.Sales.Root);
     public static string NewSaleUrl => $"{SalesUrl}/{ApiRoutes.Sales.NewSale}";
-    public static string SaleReturnsUrl => $"{SalesUrl}/{ApiRoutes.Sales.SaleReturns}";
     public static string ExchangesUrl => $"{SalesUrl}/{ApiRoutes.Sales.Exchanges}";
     public static string InvoicesUrl => $"{SalesUrl}/{ApiRoutes.Sales.Invoices}";
     public static string DeletedInvoicesUrl => $"{SalesUrl}/{ApiRoutes.Sales.DeletedInvoices}";
@@ -68,17 +67,22 @@ public static class SalesTestHelpers
     public static object ReturnedLine(Guid originalLineId, decimal quantity, string? reason = "Does not fit", string? condition = "SELLABLE") =>
         new { originalLineId, quantity, reasonText = reason, itemConditionCode = condition };
 
-    public static object ReturnBody(Guid storeId, IReadOnlyList<object> lines, Guid? clientTransactionId = null, Guid? customerId = null) =>
-        new { storeId, returnDate = TestSaleDate, clientTransactionId = clientTransactionId ?? Guid.NewGuid(), customerId, description = (string?)null, lines };
+    /// <summary>
+    /// An exchange that takes the lines back and hands the same article over again (the quantity coming back, at the same price), so nothing is
+    /// paid. It is the way goods are returned when a test only needs the return half.
+    /// </summary>
+    public static object SameArticleExchangeBody(
+        Guid storeId, StockedItem item, Guid originalLineId, decimal quantity, Guid? clientTransactionId = null) =>
+        ExchangeBody(storeId, [ReturnedLine(originalLineId, quantity)], [Line(item.VariantId, quantity, item.ShelfPrice)], [], clientTransactionId: clientTransactionId);
 
     public static object ExchangeBody(
         Guid storeId, IReadOnlyList<object> returnedLines, IReadOnlyList<object> newSaleLines, IReadOnlyList<object> payments, long cashReturned = 0,
-        Guid? customerId = null) =>
+        Guid? customerId = null, Guid? clientTransactionId = null) =>
         new
         {
             storeId,
             exchangeDate = TestSaleDate,
-            clientTransactionId = Guid.NewGuid(),
+            clientTransactionId = clientTransactionId ?? Guid.NewGuid(),
             customerId,
             salesmanStaffId = (Guid?)null,
             walkInCustomerName = (string?)null,

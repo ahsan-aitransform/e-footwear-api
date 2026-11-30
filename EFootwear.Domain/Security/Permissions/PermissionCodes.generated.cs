@@ -269,16 +269,6 @@ public static class PermissionCodes
             public const string ChangeSellingPrice = "INVOICE.NEW_SALE.CHANGE_SELLING_PRICE";
             public const string GiveDiscount = "INVOICE.NEW_SALE.GIVE_DISCOUNT";
         }
-        /// <summary>Sale Return</summary>
-        public static class SaleReturn
-        {
-            public const string View = "INVOICE.SALE_RETURN.VIEW";
-            public const string Add = "INVOICE.SALE_RETURN.ADD";
-            public const string Edit = "INVOICE.SALE_RETURN.EDIT";
-            public const string Delete = "INVOICE.SALE_RETURN.DELETE";
-            public const string Print = "INVOICE.SALE_RETURN.PRINT";
-            public const string Export = "INVOICE.SALE_RETURN.EXPORT";
-        }
         /// <summary>Exchange Invoice</summary>
         public static class ExchangeInvoice
         {

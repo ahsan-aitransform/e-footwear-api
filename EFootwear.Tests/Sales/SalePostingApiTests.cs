@@ -38,7 +38,7 @@ public class SalePostingApiTests(ApiTestEnvironment environment)
         Assert.Equal(2_000, invoice.GetProperty("netAmount").GetInt64());
         Assert.Equal(2_500, invoice.GetProperty("paidAmount").GetInt64());
         Assert.Equal(500, invoice.GetProperty("cashReturnedAmount").GetInt64());
-        Assert.Equal(0, invoice.GetProperty("outstandingAmount").GetInt64());
+        Assert.False(invoice.TryGetProperty("outstandingAmount", out _));
         Assert.Equal("POSTED", invoice.GetProperty("statusCode").GetString());
         Assert.Equal(8, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
         Assert.Equal(0, await JournalDifferenceAsync(environment, scenario.CompanyId));
@@ -46,21 +46,27 @@ public class SalePostingApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task A_credit_sale_goes_to_the_account_of_the_customer_and_a_part_paid_sale_leaves_the_rest_outstanding()
+    public async Task A_sale_that_is_not_paid_in_full_is_refused_with_or_without_a_customer()
     {
         var (scenario, item, cashAccountId) = await NewShopAsync();
         var customerId = await ContactTestHelpers.CreateCustomerAsync(scenario.OwnerClient, "Haji Rafiq");
 
-        var credit = await PostSaleAsync(scenario.OwnerClient, SaleBody(
-            scenario.FirstStoreId, [Line(item.VariantId, 1, 1_000)], [], customerId: customerId));
-        Assert.Equal(1_000, credit.GetProperty("outstandingAmount").GetInt64());
-        Assert.Equal(1_000, await CustomerNetBalanceAsync(environment, scenario.CompanyId, customerId));
+        object[] unpaidSales =
+        [
+            SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 1, 1_000)], [], customerId: customerId),
+            SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 2, 1_000)], [CashPayment(cashAccountId, 500)], customerId: customerId),
+            SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 1, 1_000)], []),
+        ];
+        foreach (var body in unpaidSales)
+        {
+            var response = await scenario.OwnerClient.PostAsJsonAsync(NewSaleUrl, body);
 
-        var partPaid = await PostSaleAsync(scenario.OwnerClient, SaleBody(
-            scenario.FirstStoreId, [Line(item.VariantId, 2, 1_000)], [CashPayment(cashAccountId, 500)], customerId: customerId));
-        Assert.Equal(1_500, partPaid.GetProperty("outstandingAmount").GetInt64());
-        Assert.Equal(2_500, await CustomerNetBalanceAsync(environment, scenario.CompanyId, customerId));
-        Assert.Equal(0, await JournalDifferenceAsync(environment, scenario.CompanyId));
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+            Assert.Contains("not fully paid", (await OwnerCompanyScenario.ReadJsonAsync(response)).GetProperty("detail").GetString());
+        }
+        Assert.Equal(10, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
+        Assert.Equal(0L, await environment.Database.QueryScalarAsOwnerAsync<long>(
+            "select count(*) from sales.invoices where company_id = $1", scenario.CompanyId));
     }
 
     [Fact]
@@ -68,8 +74,8 @@ public class SalePostingApiTests(ApiTestEnvironment environment)
     {
         var (scenario, item, cashAccountId) = await NewShopAsync();
         var customerId = await ContactTestHelpers.CreateCustomerAsync(scenario.OwnerClient, "Haji Rafiq");
-        await PostSaleAsync(scenario.OwnerClient, SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 1, 1_000)], [], customerId: customerId));
-        await PostSaleAsync(scenario.OwnerClient, SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 2, 1_000)], [], customerId: customerId));
+        await PostSaleAsync(scenario.OwnerClient, SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 1, 1_000)], [CashPayment(cashAccountId, 1_000)], customerId: customerId));
+        await PostSaleAsync(scenario.OwnerClient, SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 2, 1_000)], [CashPayment(cashAccountId, 2_000)], customerId: customerId));
         await PostSaleAsync(scenario.OwnerClient, SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 1, 1_000)], [CashPayment(cashAccountId, 1_000)]));
 
         var history = await OwnerCompanyScenario.ReadJsonAsync(

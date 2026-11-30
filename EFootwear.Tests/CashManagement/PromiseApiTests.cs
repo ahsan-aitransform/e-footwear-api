@@ -19,8 +19,6 @@ public class PromiseApiTests(ApiTestEnvironment environment)
 {
     private static readonly string PromisesUrl = TestScenarioBuilder.Url(ApiRoutes.Promises.Root);
 
-    private static string BalanceUrl(Guid customerId) => $"{PromisesUrl}/customers/{customerId}/balance";
-
     private static object NewPromise(Guid storeId, Guid customerId, long amount, string dueDate = "2026-11-27", string promiseDate = "2026-11-20", string? note = null) =>
         new { storeId, customerId, promiseDate, dueDate, promisedAmount = amount, note };
 
@@ -90,19 +88,6 @@ public class PromiseApiTests(ApiTestEnvironment environment)
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PostAsJsonAsync(PromisesUrl, NewPromise(scenario.FirstStoreId, vendorOnlyId, 100))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PostAsJsonAsync(PromisesUrl, NewPromise(scenario.FirstStoreId, Guid.NewGuid(), 100))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PostAsJsonAsync(PromisesUrl, NewPromise(Guid.Empty, customerId, 100))).StatusCode);   // the head office is not a selling store
-    }
-
-    [Fact]
-    public async Task The_customer_balance_field_shows_what_the_customer_owes()
-    {
-        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var customerId = await CreateCustomerAsync(scenario.OwnerClient, "Debtor");
-        await PostCustomerLedgerEntryAsync(environment, scenario.CompanyId, customerId, new DateOnly(2026, 3, 1), 4_200, 0);
-
-        var balance = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(BalanceUrl(customerId)));
-        Assert.Equal(4_200, balance.GetProperty("balanceAmount").GetInt64());
-        Assert.Equal("Debtor", balance.GetProperty("customerName").GetString());
-        Assert.Equal(HttpStatusCode.NotFound, (await scenario.OwnerClient.GetAsync(BalanceUrl(Guid.NewGuid()))).StatusCode);
     }
 
     [Fact]
@@ -195,7 +180,6 @@ public class PromiseApiTests(ApiTestEnvironment environment)
         var nothing = await scenario.SignInUserWithPermissionsAsync(RoleCodes.CashierSalesman, [scenario.FirstStoreId]);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await nothing.GetAsync(PromisesUrl)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await nothing.GetAsync(BalanceUrl(customerId))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await nothing.PostAsJsonAsync(PromisesUrl, NewPromise(scenario.FirstStoreId, customerId, 10))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await nothing.DeleteAsync($"{PromisesUrl}/{promiseId}?rowVersion=1")).StatusCode);
 
@@ -217,6 +201,5 @@ public class PromiseApiTests(ApiTestEnvironment environment)
         Assert.Equal(HttpStatusCode.NotFound, (await companyB.OwnerClient.DeleteAsync($"{PromisesUrl}/{promiseOfA}?rowVersion=1")).StatusCode);
         // company A's store and customer do not exist for company B, so the request is refused as invalid
         Assert.Equal(HttpStatusCode.BadRequest, (await companyB.OwnerClient.PostAsJsonAsync(PromisesUrl, NewPromise(companyA.FirstStoreId, customerOfA, 5))).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await companyB.OwnerClient.GetAsync(BalanceUrl(customerOfA))).StatusCode);
     }
 }

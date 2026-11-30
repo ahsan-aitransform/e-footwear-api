@@ -26,11 +26,6 @@ public sealed class PromisesController(PromiseService promiseService) : Controll
     public async Task<ActionResult<PromiseResponse>> Get(Guid promiseId, CancellationToken cancellationToken) =>
         Ok(await promiseService.GetAsync(promiseId, cancellationToken));
 
-    [HttpGet(ApiRoutes.Promises.CustomerBalance)]
-    [RequirePermission(PermissionCodes.Customers.Promise.View)]
-    public async Task<ActionResult<CustomerBalanceResponse>> GetCustomerBalance(Guid customerId, CancellationToken cancellationToken) =>
-        Ok(await promiseService.GetCustomerBalanceAsync(customerId, cancellationToken));
-
     [HttpPost]
     [RequirePermission(PermissionCodes.Customers.Promise.Add)]
     public async Task<ActionResult<CreatedIdResponse>> Create(CreatePromiseRequest request, CancellationToken cancellationToken) =>

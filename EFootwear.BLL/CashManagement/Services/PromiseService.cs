@@ -34,10 +34,6 @@ public sealed class PromiseService(
         await promiseRepository.FindAsync(promiseId, cancellationToken)
         ?? throw new DomainException(ErrorKind.NotFound, "The promise was not found.");
 
-    public async Task<CustomerBalanceResponse> GetCustomerBalanceAsync(Guid customerId, CancellationToken cancellationToken) =>
-        await promiseRepository.GetCustomerBalanceAsync(customerId, cancellationToken)
-        ?? throw new DomainException(ErrorKind.NotFound, "The customer was not found.");
-
     public async Task<CreatedIdResponse> CreateAsync(CreatePromiseRequest request, CancellationToken cancellationToken)
     {
         EnsureStoreAccess(request.StoreId);

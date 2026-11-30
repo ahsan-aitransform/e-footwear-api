@@ -11,8 +11,9 @@ using static EFootwear.Tests.Sales.SalesTestHelpers;
 namespace EFootwear.Tests.Sales;
 
 /// <summary>
-/// Sale Return, Exchange Invoice, voiding and "void and re-enter" (docx 5.2, 5.3, 5.13; Parts 11 and 12). Every return names the sale line it brings back,
-/// the returnable quantity is checked for the whole request, an exchange is one transaction, and a void puts everything back.
+/// Exchange Invoice, voiding and "void and re-enter" (docx 5.3, 5.13; Parts 11 and 12). Goods come back only in an exchange and no money is given back.
+/// Every returned item names the sale line it brings back, the returnable quantity is checked for the whole request, an exchange is one transaction, and a
+/// void puts everything back.
 /// </summary>
 [Collection(ApiIntegrationCollection.Name)]
 public class SaleReturnExchangeAndVoidApiTests(ApiTestEnvironment environment)
@@ -24,31 +25,32 @@ public class SaleReturnExchangeAndVoidApiTests(ApiTestEnvironment environment)
         return (scenario, await CreateStockedItemAsync(environment, scenario, lookups, "Ladies Sandal", shelfPrice, stock), lookups);
     }
 
-    // ------------------------------------------------------------ returns
+    // ------------------------------------------------------------ returned items
+
+    private static string ReturnableInvoiceUrl(Guid storeId, long invoiceNumber) =>
+        $"{ExchangesUrl}/invoice-by-number?storeId={storeId}&invoiceNumber={invoiceNumber}";
 
     [Fact]
-    public async Task A_partial_return_is_linked_to_the_original_puts_the_stock_back_and_leaves_the_rest_returnable()
+    public async Task A_partial_return_in_an_exchange_is_linked_to_the_original_and_leaves_the_rest_returnable()
     {
         var (scenario, item, _) = await NewShopAsync();
         var sale = await PostSimpleCashSaleAsync(environment, scenario, item, 3);
         var saleLineId = FirstLineId(sale);
 
-        var found = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(
-            $"{SalesUrl}/{E_Footwear_Api.Routing.ApiRoutes.Sales.SaleReturnInvoiceByNumber}?storeId={scenario.FirstStoreId}&invoiceNumber=1"));
+        var found = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(ReturnableInvoiceUrl(scenario.FirstStoreId, 1)));
         Assert.Equal(3, found.GetProperty("lines")[0].GetProperty("returnableQuantity").GetDecimal());
 
-        var returned = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SaleReturnsUrl,
-            ReturnBody(scenario.FirstStoreId, [ReturnedLine(saleLineId, 1, "Too tight", "SELLABLE")]));
+        var exchange = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, ExchangesUrl, SameArticleExchangeBody(scenario.FirstStoreId, item, saleLineId, 1));
 
+        var returned = exchange.GetProperty("returnInvoice");
         Assert.Equal("RETURN", returned.GetProperty("documentTypeCode").GetString());
         Assert.Equal(-1_000, returned.GetProperty("netAmount").GetInt64());
         Assert.Equal(sale.GetProperty("id").GetGuid(), returned.GetProperty("originalInvoiceId").GetGuid());
-        Assert.Equal("Too tight", returned.GetProperty("lines")[0].GetProperty("returnReason").GetString());
-        Assert.Equal(8, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
+        Assert.Equal("Does not fit", returned.GetProperty("lines")[0].GetProperty("returnReason").GetString());
+        Assert.Equal(7, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));   // one back, one out
         Assert.Equal(0, await JournalDifferenceAsync(environment, scenario.CompanyId));
 
-        var after = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(
-            $"{SalesUrl}/{E_Footwear_Api.Routing.ApiRoutes.Sales.SaleReturnInvoiceByNumber}?storeId={scenario.FirstStoreId}&invoiceNumber=1"));
+        var after = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(ReturnableInvoiceUrl(scenario.FirstStoreId, 1)));
         var line = after.GetProperty("lines")[0];
         Assert.Equal(1, line.GetProperty("alreadyReturnedQuantity").GetDecimal());
         Assert.Equal(2, line.GetProperty("returnableQuantity").GetDecimal());
@@ -60,55 +62,89 @@ public class SaleReturnExchangeAndVoidApiTests(ApiTestEnvironment environment)
         var (scenario, item, _) = await NewShopAsync();
         var saleLineId = FirstLineId(await PostSimpleCashSaleAsync(environment, scenario, item, 2));
 
-        var tooMany = await scenario.OwnerClient.PostAsJsonAsync(SaleReturnsUrl, ReturnBody(scenario.FirstStoreId, [ReturnedLine(saleLineId, 3)]));
+        var tooMany = await scenario.OwnerClient.PostAsJsonAsync(ExchangesUrl, SameArticleExchangeBody(scenario.FirstStoreId, item, saleLineId, 3));
         Assert.False(tooMany.IsSuccessStatusCode);
 
-        var sameLineTwice = await scenario.OwnerClient.PostAsJsonAsync(SaleReturnsUrl,
-            ReturnBody(scenario.FirstStoreId, [ReturnedLine(saleLineId, 1.5m), ReturnedLine(saleLineId, 1.5m)]));
+        var sameLineTwice = await scenario.OwnerClient.PostAsJsonAsync(ExchangesUrl, ExchangeBody(
+            scenario.FirstStoreId, [ReturnedLine(saleLineId, 1.5m), ReturnedLine(saleLineId, 1.5m)], [Line(item.VariantId, 3, 1_000)], []));
         Assert.False(sameLineTwice.IsSuccessStatusCode);
         Assert.Equal(8, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
 
-        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SaleReturnsUrl, ReturnBody(scenario.FirstStoreId, [ReturnedLine(saleLineId, 2)]));
-        var afterFullReturn = await scenario.OwnerClient.PostAsJsonAsync(SaleReturnsUrl, ReturnBody(scenario.FirstStoreId, [ReturnedLine(saleLineId, 1)]));
+        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, ExchangesUrl, SameArticleExchangeBody(scenario.FirstStoreId, item, saleLineId, 2));
+        var afterFullReturn = await scenario.OwnerClient.PostAsJsonAsync(ExchangesUrl, SameArticleExchangeBody(scenario.FirstStoreId, item, saleLineId, 1));
         Assert.False(afterFullReturn.IsSuccessStatusCode);
     }
 
     [Fact]
-    public async Task A_return_sent_twice_with_the_same_client_transaction_is_posted_once()
+    public async Task An_exchange_sent_twice_with_the_same_client_transaction_is_posted_once()
     {
         var (scenario, item, _) = await NewShopAsync();
         var saleLineId = FirstLineId(await PostSimpleCashSaleAsync(environment, scenario, item, 2));
-        var body = ReturnBody(scenario.FirstStoreId, [ReturnedLine(saleLineId, 1)], clientTransactionId: Guid.NewGuid());
+        var body = SameArticleExchangeBody(scenario.FirstStoreId, item, saleLineId, 1, Guid.NewGuid());
 
-        var first = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SaleReturnsUrl, body);
-        var second = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SaleReturnsUrl, body);
+        var first = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, ExchangesUrl, body);
+        var second = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, ExchangesUrl, body);
 
-        Assert.Equal(first.GetProperty("id").GetGuid(), second.GetProperty("id").GetGuid());
-        Assert.Equal(9, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
+        Assert.Equal(first.GetProperty("returnInvoice").GetProperty("id").GetGuid(), second.GetProperty("returnInvoice").GetProperty("id").GetGuid());
+        Assert.Equal(3L, await InvoiceCountAsync(environment, scenario.CompanyId));
+        Assert.Equal(8, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
     }
 
-    [Fact]
-    public async Task A_return_of_a_credit_sale_to_a_customer_lowers_the_balance_of_the_customer()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task An_exchange_for_cheaper_items_is_refused_because_no_money_is_given_back(bool isNamedCustomer)
     {
-        var (scenario, item, _) = await NewShopAsync();
-        var customerId = await ContactTestHelpers.CreateCustomerAsync(scenario.OwnerClient, "Chaudhry Bilal");
-        var sale = await PostSaleAsync(scenario.OwnerClient, SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 2, 1_000)], [], customerId: customerId));
-        Assert.Equal(2_000, await CustomerNetBalanceAsync(environment, scenario.CompanyId, customerId));
+        var (scenario, oldItem, lookups) = await NewShopAsync(1_000);
+        var cheaperItem = await CreateStockedItemAsync(environment, scenario, lookups, "Kids Slipper", 600, 5);
+        var cashAccountId = await CashAccountIdAsync(environment, scenario.CompanyId);
+        Guid? customerId = isNamedCustomer ? await ContactTestHelpers.CreateCustomerAsync(scenario.OwnerClient, "Chaudhry Bilal") : null;
+        var saleLineId = FirstLineId(await PostSaleAsync(scenario.OwnerClient, SaleBody(
+            scenario.FirstStoreId, [Line(oldItem.VariantId, 1, 1_000)], [CashPayment(cashAccountId, 1_000)], customerId: customerId)));
+        var invoicesBefore = await InvoiceCountAsync(environment, scenario.CompanyId);
 
-        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SaleReturnsUrl,
-            ReturnBody(scenario.FirstStoreId, [ReturnedLine(FirstLineId(sale), 1)], customerId: customerId));
+        var response = await scenario.OwnerClient.PostAsJsonAsync(ExchangesUrl, ExchangeBody(
+            scenario.FirstStoreId, [ReturnedLine(saleLineId, 1)], [Line(cheaperItem.VariantId, 1, 600)], [], customerId: customerId));
 
-        Assert.Equal(1_000, await CustomerNetBalanceAsync(environment, scenario.CompanyId, customerId));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+        Assert.Contains("no money back", (await OwnerCompanyScenario.ReadJsonAsync(response)).GetProperty("detail").GetString());
+        Assert.Equal(invoicesBefore, await InvoiceCountAsync(environment, scenario.CompanyId));
+        Assert.Equal(9, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, oldItem.VariantId));
+        Assert.Equal(5, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, cheaperItem.VariantId));
     }
 
     [Fact]
-    public async Task A_return_needs_the_return_permissions()
+    public async Task There_is_no_way_to_return_goods_without_an_exchange()
     {
         var (scenario, item, _) = await NewShopAsync();
         var saleLineId = FirstLineId(await PostSimpleCashSaleAsync(environment, scenario, item, 1));
-        var viewOnly = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Invoice.SaleReturn.View);
 
-        var response = await viewOnly.PostAsJsonAsync(SaleReturnsUrl, ReturnBody(scenario.FirstStoreId, [ReturnedLine(saleLineId, 1)]));
+        var response = await scenario.OwnerClient.PostAsJsonAsync($"{SalesUrl}/sale-returns", new { storeId = scenario.FirstStoreId });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        // and the database refuses a return invoice that no exchange belongs to, whoever calls the function
+        var refusal = await Assert.ThrowsAsync<Npgsql.PostgresException>(() => environment.Database.ExecuteAsOwnerAsync($"""
+            do $$
+            begin
+                perform set_config('app.company_id', '{scenario.CompanyId}', true);
+                perform set_config('app.all_stores', 'on', true);
+                perform set_config('app.user_id', (select id::text from sec.users where company_id = '{scenario.CompanyId}' and role_code = 'COMPANY_OWNER' limit 1), true);
+                perform sales.post_return_invoice('{scenario.CompanyId}', '{scenario.FirstStoreId}', date '{TestSaleDate}', gen_random_uuid(), null, null,
+                    jsonb_build_array(jsonb_build_object('originalLineId', '{saleLineId}', 'quantity', 1)));
+            end $$
+            """));
+        Assert.Contains("only be returned in an exchange", refusal.MessageText);
+        Assert.Equal(1L, await InvoiceCountAsync(environment, scenario.CompanyId));
+    }
+
+    [Fact]
+    public async Task An_exchange_needs_its_own_permission()
+    {
+        var (scenario, item, _) = await NewShopAsync();
+        var saleLineId = FirstLineId(await PostSimpleCashSaleAsync(environment, scenario, item, 1));
+        var viewOnly = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Invoice.ExchangeInvoice.View);
+
+        var response = await viewOnly.PostAsJsonAsync(ExchangesUrl, SameArticleExchangeBody(scenario.FirstStoreId, item, saleLineId, 1));
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -186,17 +222,18 @@ public class SaleReturnExchangeAndVoidApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task A_sale_with_a_live_return_cannot_be_voided_until_the_return_is_voided()
+    public async Task A_sale_with_a_live_exchange_cannot_be_voided_until_the_exchange_is_voided()
     {
         var (scenario, item, _) = await NewShopAsync();
         var sale = await PostSimpleCashSaleAsync(environment, scenario, item, 2);
-        var returned = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SaleReturnsUrl,
-            ReturnBody(scenario.FirstStoreId, [ReturnedLine(FirstLineId(sale), 1)]));
+        var exchange = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, ExchangesUrl,
+            SameArticleExchangeBody(scenario.FirstStoreId, item, FirstLineId(sale), 1));
 
         var refused = await scenario.OwnerClient.PostAsJsonAsync(VoidUrl(sale.GetProperty("id").GetGuid()), new { reason = "Mistake" });
         Assert.False(refused.IsSuccessStatusCode);
 
-        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, VoidUrl(returned.GetProperty("id").GetGuid()), new { reason = "Return was a mistake" });
+        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, VoidUrl(exchange.GetProperty("returnInvoice").GetProperty("id").GetGuid()),
+            new { reason = "Exchange was a mistake" });
         Assert.Equal(8, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
         await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, VoidUrl(sale.GetProperty("id").GetGuid()), new { reason = "Mistake" });
         Assert.Equal(10, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));

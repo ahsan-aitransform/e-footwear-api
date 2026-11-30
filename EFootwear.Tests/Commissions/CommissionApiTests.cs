@@ -102,8 +102,9 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         await CreateSalesmanPlanAsync(scenario.OwnerClient, salesmanId, 3m);
         var invoice = await PostSaleBySalesmanAsync(environment, scenario, item, 2, salesmanId);
 
-        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SalesTestHelpers.SaleReturnsUrl,
-            SalesTestHelpers.ReturnBody(scenario.FirstStoreId, [SalesTestHelpers.ReturnedLine(SalesTestHelpers.FirstLineId(invoice), 2)]));
+        // returned in an exchange that names no salesman, so the new pair earns nothing
+        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SalesTestHelpers.ExchangesUrl,
+            SalesTestHelpers.SameArticleExchangeBody(scenario.FirstStoreId, item, SalesTestHelpers.FirstLineId(invoice), 2));
 
         var report = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SummaryReportUrl(scenario.FirstStoreId)));
         Assert.Equal(60, report.GetProperty("totalEarnedAmount").GetInt64());

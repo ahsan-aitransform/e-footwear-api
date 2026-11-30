@@ -10,7 +10,6 @@ public static class QuickActionCodes
 {
     public const string Dashboard = "DASHBOARD";
     public const string NewSale = "NEW_SALE";
-    public const string SaleReturn = "SALE_RETURN";
     public const string NewPurchase = "NEW_PURCHASE";
     public const string ViewInvoices = "VIEW_INVOICES";
     public const string Recovery = "RECOVERY";
@@ -22,7 +21,7 @@ public static class QuickActionCodes
     /// <summary>All codes, in the order the toolbar shows them.</summary>
     public static readonly IReadOnlyList<string> All =
     [
-        Dashboard, NewSale, SaleReturn, NewPurchase, ViewInvoices, Recovery, Payment, Expense, AccountLedger, Backup,
+        Dashboard, NewSale, NewPurchase, ViewInvoices, Recovery, Payment, Expense, AccountLedger, Backup,
     ];
 
     public static void EnsureAllKnown(IEnumerable<string> actionCodes)

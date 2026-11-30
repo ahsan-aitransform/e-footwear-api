@@ -11,7 +11,7 @@ using static EFootwear.Tests.Contacts.ContactTestHelpers;
 
 namespace EFootwear.Tests.Customers;
 
-/// <summary>New Customer, View Customers: validation, codes, search, deletion, opening balance, permissions and tenant isolation.</summary>
+/// <summary>New Customer, View Customers: validation, search, deletion, permissions and tenant isolation.</summary>
 [Collection(ApiIntegrationCollection.Name)]
 public class CustomerApiTests(ApiTestEnvironment environment)
 {
@@ -25,7 +25,7 @@ public class CustomerApiTests(ApiTestEnvironment environment)
         page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("name").GetString()!).ToArray();
 
     [Fact]
-    public async Task A_customer_is_created_with_a_generated_code_and_all_its_fields_come_back()
+    public async Task A_customer_is_created_and_all_its_fields_come_back()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
         var cityId = (await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, CitiesUrl, new { name = "Sahiwal" })).GetProperty("id").GetGuid();
@@ -34,14 +34,15 @@ public class CustomerApiTests(ApiTestEnvironment environment)
             "  Muhammad   Ali ", phone: "0300 1234567", email: "ali@example.test", birthDate: "1990-05-17", cityId: cityId))).GetProperty("id").GetGuid();
 
         var customer = await GetCustomerAsync(scenario.OwnerClient, customerId);
-        Assert.Matches(@"^103\d{5}$", customer.GetProperty("code").GetString()!);
+        Assert.False(customer.TryGetProperty("code", out _));             // customers have no code
+        Assert.False(customer.TryGetProperty("balanceAmount", out _));    // and no balance
+        Assert.False(customer.GetProperty("isWalkIn").GetBoolean());
         Assert.Equal("Muhammad Ali", customer.GetProperty("name").GetString());
         Assert.Equal("0300 1234567", customer.GetProperty("phone").GetString());
         Assert.Equal("ali@example.test", customer.GetProperty("email").GetString());
         Assert.Equal("1990-05-17", customer.GetProperty("birthDate").GetString());
         Assert.Equal("Sahiwal", customer.GetProperty("cityName").GetString());
         Assert.Equal("ACTIVE", customer.GetProperty("statusCode").GetString());
-        Assert.Equal(0, customer.GetProperty("balanceAmount").GetInt64());
         Assert.Equal(JsonValueKind.Null, customer.GetProperty("cnic").ValueKind);
         Assert.Equal("REGULAR", customer.GetProperty("customerTypeCode").GetString());
         Assert.False(customer.TryGetProperty("fatherName", out _));    // the removed field is gone
@@ -66,19 +67,18 @@ public class CustomerApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task Customer_codes_are_generated_one_after_another()
+    public async Task A_customer_saved_without_a_name_goes_by_the_phone_number()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var first = await GetCustomerAsync(scenario.OwnerClient, await CreateCustomerAsync(scenario.OwnerClient, "First"));
-        var second = await GetCustomerAsync(scenario.OwnerClient, await CreateCustomerAsync(scenario.OwnerClient, "Second"));
 
-        var firstNumber = long.Parse(first.GetProperty("code").GetString()!);
-        var secondNumber = long.Parse(second.GetProperty("code").GetString()!);
-        Assert.Equal(firstNumber + 1, secondNumber);
+        var customerId = await CreateCustomerAsync(scenario.OwnerClient, "   ");
+
+        var customer = await GetCustomerAsync(scenario.OwnerClient, customerId);
+        Assert.False(string.IsNullOrWhiteSpace(customer.GetProperty("name").GetString()));
+        Assert.Equal(customer.GetProperty("phone").GetString(), customer.GetProperty("name").GetString());
     }
 
     [Theory]
-    [InlineData("noName")]
     [InlineData("noPhone")]
     [InlineData("badEmail")]
     [InlineData("badPhone")]
@@ -92,7 +92,6 @@ public class CustomerApiTests(ApiTestEnvironment environment)
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
         object body = problem switch
         {
-            "noName" => CustomerBody("   "),
             "noPhone" => CustomerBody("No Phone", phone: null),
             "badEmail" => CustomerBody("Bad Email", email: "not-an-email"),
             "badPhone" => CustomerBody("Bad Phone", phone: "call me"),
@@ -109,7 +108,7 @@ public class CustomerApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task View_customers_filters_by_city_and_status_and_search_finds_by_name_code_phone_and_email()
+    public async Task View_customers_filters_by_city_and_status_and_search_finds_by_name_phone_and_email()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
         var multan = (await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, CitiesUrl, new { name = "Multan" })).GetProperty("id").GetGuid();
@@ -144,7 +143,6 @@ public class CustomerApiTests(ApiTestEnvironment environment)
         var reloaded = await GetCustomerAsync(scenario.OwnerClient, customerId);
         Assert.Equal("After", reloaded.GetProperty("name").GetString());
         Assert.Equal("after@example.test", reloaded.GetProperty("email").GetString());
-        Assert.Equal(loaded.GetProperty("code").GetString(), reloaded.GetProperty("code").GetString());   // the code never changes
 
         var stale = await scenario.OwnerClient.PutAsJsonAsync($"{CustomersUrl}/{customerId}", CustomerBody("Late edit", rowVersion: rowVersion));
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
@@ -170,42 +168,6 @@ public class CustomerApiTests(ApiTestEnvironment environment)
         var problem = await OwnerCompanyScenario.ReadJsonAsync(protectedCustomer);
         Assert.Equal(ErrorCodes.RecordInUse, problem.GetProperty("errorCode").GetString());
         Assert.Contains("acct.journal_lines", problem.GetProperty("detail").GetString());
-    }
-
-    [Fact]
-    public async Task An_opening_balance_can_be_entered_with_the_customer_and_it_feeds_the_derived_balance()
-    {
-        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var customerId = (await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, CustomersUrl, CustomerBody(
-            "Customer with opening", openingBalance: new { sideCode = "CREDIT", amount = 12_000L, asOfDate = "2026-01-01" }))).GetProperty("id").GetGuid();
-
-        var customer = await GetCustomerAsync(scenario.OwnerClient, customerId);
-        Assert.Equal(-12_000, customer.GetProperty("balanceAmount").GetInt64());          // credit: we owe the customer
-        Assert.Equal("CREDIT", customer.GetProperty("openingBalance").GetProperty("sideCode").GetString());
-        Assert.Equal(12_000, customer.GetProperty("openingBalance").GetProperty("amount").GetInt64());
-        Assert.Equal(0, await JournalDifferenceAsync(environment, scenario.CompanyId));
-
-        var rowVersion = customer.GetProperty("rowVersion").GetInt64();
-        var change = await scenario.OwnerClient.PutAsJsonAsync($"{CustomersUrl}/{customerId}", CustomerBody(
-            "Customer with opening", openingBalance: new { sideCode = "DEBIT", amount = 3_000L, asOfDate = "2026-01-01" }, rowVersion: rowVersion));
-        Assert.Equal(HttpStatusCode.NoContent, change.StatusCode);
-        Assert.Equal(3_000, (await GetCustomerAsync(scenario.OwnerClient, customerId)).GetProperty("balanceAmount").GetInt64());
-        Assert.Equal(0, await JournalDifferenceAsync(environment, scenario.CompanyId));
-    }
-
-    [Fact]
-    public async Task An_opening_balance_with_a_customer_needs_the_opening_balance_permission()
-    {
-        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var withoutRestriction = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Customers.NewCustomer.Add, PermissionCodes.Customers.NewCustomer.View);
-        var body = CustomerBody("Needs permission", openingBalance: new { sideCode = "DEBIT", amount = 100L, asOfDate = "2026-01-01" });
-
-        var denied = await withoutRestriction.PostAsJsonAsync(CustomersUrl, body);
-        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
-        Assert.Equal(0, (await ListAsync(scenario.OwnerClient, "?searchText=Needs permission")).GetProperty("totalCount").GetInt32());   // nothing was saved
-
-        var withoutOpening = await withoutRestriction.PostAsJsonAsync(CustomersUrl, CustomerBody("No opening balance"));
-        Assert.Equal(HttpStatusCode.Created, withoutOpening.StatusCode);
     }
 
     [Fact]
@@ -239,7 +201,7 @@ public class CustomerApiTests(ApiTestEnvironment environment)
         var lookup = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync($"{LookupUrl}?searchText=Cash Sale"));
         var walkInId = lookup[0].GetProperty("id").GetGuid();
         var walkIn = await GetCustomerAsync(scenario.OwnerClient, walkInId);
-        Assert.Equal("WALKIN", walkIn.GetProperty("code").GetString());
+        Assert.True(walkIn.GetProperty("isWalkIn").GetBoolean());
 
         var edit = await scenario.OwnerClient.PutAsJsonAsync($"{CustomersUrl}/{walkInId}", CustomerBody("Renamed", rowVersion: walkIn.GetProperty("rowVersion").GetInt64()));
         Assert.Equal(HttpStatusCode.BadRequest, edit.StatusCode);

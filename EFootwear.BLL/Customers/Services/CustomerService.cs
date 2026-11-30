@@ -1,6 +1,5 @@
 using EFootwear.BLL.Abstractions;
 using EFootwear.BLL.Common;
-using EFootwear.BLL.Contacts.Abstractions;
 using EFootwear.BLL.Contacts.Services;
 using EFootwear.BLL.MasterData.Abstractions;
 using EFootwear.BLL.Customers.Abstractions;
@@ -13,16 +12,14 @@ using Microsoft.Extensions.Logging;
 namespace EFootwear.BLL.Customers.Services;
 
 /// <summary>
-/// Use cases of New Customer, View Customers and Search Customer. Rules: the name and the phone number are required; the email, the birth date and the
-/// city and the CNIC are optional; a customer is regular unless made special; the code is generated; a customer that has accounting history cannot be deleted (it can be made inactive). The balance is
-/// never edited here: it comes from the journal. An opening balance is posted through the accounting opening-balance mechanism and needs the
-/// OPENING_BALANCE permission. The walk-in customer "Cash Sale" belongs to the system: it cannot be edited or deleted.
+/// Use cases of New Customer, View Customers and Search Customer. Rules: the phone number is required and is used as the name when no name is given; the
+/// email, the birth date, the city and the CNIC are optional; a customer is regular unless made special; a customer that has history cannot be deleted
+/// (it can be made inactive). Customers get no credit: they have no balance and no opening balance. The walk-in customer "Cash Sale" belongs to the
+/// system: it cannot be edited or deleted.
 /// </summary>
 public sealed class CustomerService(
     ICustomerRepository customerRepository,
-    IContactCodeGenerator codeGenerator,
     ContactFieldValidator fieldValidator,
-    ContactOpeningBalanceApplier openingBalanceApplier,
     IRowUsageRepository rowUsageRepository,
     ICurrentUser currentUser,
     IUnitOfWork unitOfWork,
@@ -30,9 +27,6 @@ public sealed class CustomerService(
 {
     public const int LookupMaximumItemCount = 50;
     private const string CustomersTableName = "contacts.customers";
-
-    // The balance table points at every customer that ever had a balance; it must not block a deletion on its own.
-    private static readonly HashSet<string> TablesThatDoNotBlockDeletion = ["contacts.customer_balances"];
 
     public Task<PagedResult<CustomerListItemResponse>> SearchAsync(CustomerSearchRequest filter, PageRequest pageRequest, CancellationToken cancellationToken)
     {
@@ -50,12 +44,10 @@ public sealed class CustomerService(
     public async Task<CreatedIdResponse> CreateAsync(CreateCustomerRequest request, CancellationToken cancellationToken)
     {
         var record = await BuildValidatedRecordAsync(request, cancellationToken);
-        var code = await codeGenerator.GenerateNextCodeAsync(cancellationToken);
-        var customerId = await customerRepository.AddAsync(record, code, currentUser.UserId, cancellationToken);
-        await openingBalanceApplier.ApplyAsync(ContactKindCodes.Customer, customerId, request.OpeningBalance, cancellationToken);
+        var customerId = await customerRepository.AddAsync(record, currentUser.UserId, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
 
-        logger.LogInformation("Customer {CustomerId} ({Code}) created in company {CompanyId} by user {UserId}", customerId, code, currentUser.CompanyId, currentUser.UserId);
+        logger.LogInformation("Customer {CustomerId} created in company {CompanyId} by user {UserId}", customerId, currentUser.CompanyId, currentUser.UserId);
         return new CreatedIdResponse(customerId);
     }
 
@@ -71,9 +63,8 @@ public sealed class CustomerService(
             return existingId;
 
         var record = new CustomerWriteRecord(validName, validPhone, null, null, null, ContactStatusCodes.Active, null, null);
-        var code = await codeGenerator.GenerateNextCodeAsync(cancellationToken);
-        var customerId = await customerRepository.AddAsync(record, code, currentUser.UserId, cancellationToken);
-        logger.LogInformation("Customer {CustomerId} ({Code}) added from a sale in company {CompanyId} by user {UserId}", customerId, code, currentUser.CompanyId, currentUser.UserId);
+        var customerId = await customerRepository.AddAsync(record, currentUser.UserId, cancellationToken);
+        logger.LogInformation("Customer {CustomerId} added from a sale in company {CompanyId} by user {UserId}", customerId, currentUser.CompanyId, currentUser.UserId);
         return customerId;
     }
 
@@ -83,7 +74,6 @@ public sealed class CustomerService(
         EnsureIsNotTheWalkInCustomer(existing, "edited");
         var record = await BuildValidatedRecordAsync(request, cancellationToken);
         await customerRepository.UpdateAsync(customerId, record, request.RowVersion, cancellationToken);
-        await openingBalanceApplier.ApplyAsync(ContactKindCodes.Customer, customerId, request.OpeningBalance, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
     }
 
@@ -91,10 +81,8 @@ public sealed class CustomerService(
     {
         var existing = await GetAsync(customerId, cancellationToken);
         EnsureIsNotTheWalkInCustomer(existing, "deleted");
-        var usages = (await rowUsageRepository.FindUsagesAsync(CustomersTableName, customerId, cancellationToken))
-            .Where(usage => !TablesThatDoNotBlockDeletion.Contains(usage.TableName))
-            .ToList();
-        RowUsageMessage.ThrowWhenUsed($"Customer {existing.Code} {existing.Name}", usages);
+        var usages = await rowUsageRepository.FindUsagesAsync(CustomersTableName, customerId, cancellationToken);
+        RowUsageMessage.ThrowWhenUsed($"Customer {existing.Name}", usages);
 
         await customerRepository.SoftDeleteAsync(customerId, currentUser.UserId, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
@@ -103,14 +91,15 @@ public sealed class CustomerService(
 
     private static void EnsureIsNotTheWalkInCustomer(CustomerDetailResponse customer, string action)
     {
-        if (customer.Code == CustomerRules.WalkInCustomerCode)
+        if (customer.IsWalkIn)
             throw new DomainException(ErrorKind.Validation, $"The walk-in customer {customer.Name} belongs to the system and cannot be {action}.");
     }
 
     private async Task<CustomerWriteRecord> BuildValidatedRecordAsync(ICustomerEditableFields fields, CancellationToken cancellationToken)
     {
-        var name = fieldValidator.RequireName(fields.Name, "Customer");
         var phone = fieldValidator.RequirePhone(fields.Phone, "Customer");
+        // A customer saved without a name goes by the phone number.
+        var name = fieldValidator.RequireName(string.IsNullOrWhiteSpace(fields.Name) ? phone : fields.Name, "Customer");
         ContactFieldValidator.EnsureStatusIsValid(fields.StatusCode);
         var email = fieldValidator.ValidateEmail(fields.Email);
         fieldValidator.EnsureBirthDateIsValid(fields.BirthDate);

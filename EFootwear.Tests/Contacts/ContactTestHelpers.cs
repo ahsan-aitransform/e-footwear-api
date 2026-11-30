@@ -21,10 +21,9 @@ public static class ContactTestHelpers
         string? birthDate = null,
         Guid? cityId = null,
         string statusCode = "ACTIVE",
-        object? openingBalance = null,
         long? rowVersion = null,
         string? cnic = null,
-        string? customerTypeCode = null) => new { name, phone, email, birthDate, cityId, statusCode, openingBalance, rowVersion, cnic, customerTypeCode };
+        string? customerTypeCode = null) => new { name, phone, email, birthDate, cityId, statusCode, rowVersion, cnic, customerTypeCode };
 
     public static object VendorBody(
         string name,

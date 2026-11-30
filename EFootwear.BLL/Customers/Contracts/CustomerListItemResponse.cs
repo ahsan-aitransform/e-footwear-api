@@ -1,11 +1,8 @@
 namespace EFootwear.BLL.Customers.Contracts;
 
-/// <summary>
-/// A row of View Customers. BalanceAmount is derived from the journal (never stored on the customer): positive means the customer owes the company. Whole rupees.
-/// </summary>
+/// <summary>A row of View Customers.</summary>
 public sealed record CustomerListItemResponse(
     Guid Id,
-    string Code,
     string Name,
     string? Phone,
     string? Email,
@@ -13,7 +10,6 @@ public sealed record CustomerListItemResponse(
     Guid? CityId,
     string? CityName,
     string StatusCode,
-    long BalanceAmount,
     long RowVersion,
     string? Cnic,
     string CustomerTypeCode);

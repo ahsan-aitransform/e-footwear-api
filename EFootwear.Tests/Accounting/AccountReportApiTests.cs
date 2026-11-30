@@ -140,7 +140,8 @@ public class AccountReportApiTests(ApiTestEnvironment environment)
         var filterCodes = types.EnumerateArray().Select(option => option.GetProperty("filterCode").GetString()!).ToList();
         Assert.Contains("MAIN_TYPE:ASSET", filterCodes);
         Assert.Contains("GROUP:103", filterCodes);
-        Assert.Contains("CONTACTS:CUSTOMER", filterCodes);
+        Assert.DoesNotContain("CONTACTS:CUSTOMER", filterCodes);   // customers get no credit
+        Assert.Contains("CONTACTS:VENDOR", filterCodes);
     }
 
     [Fact]

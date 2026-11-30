@@ -135,12 +135,12 @@ BEGIN
     PERFORM inv.post_stock_adjustment(v_company, v_lhr, CURRENT_DATE, gen_random_uuid(), 'Opening stock (seed)', v_lines);
 
     -- ---------------------------------------------------------------- customers: name and phone required; email, birth date and city optional
-    INSERT INTO contacts.customers (company_id, code, name, phone, email, birth_date, city_id) VALUES
-        (v_company, contacts.next_code(v_company), 'Junaid Aslam',  '0300-1234567', 'junaid@example.com', DATE '1992-04-18', v_city_khi),
-        (v_company, contacts.next_code(v_company), 'Ayesha Khan',   '0321-7654321', 'ayesha@example.com', DATE '1995-11-02', v_city_lhr),
-        (v_company, contacts.next_code(v_company), 'Bilal Ahmed',   '0333-1112233', NULL,                 NULL,              v_city_fsd),
-        (v_company, contacts.next_code(v_company), 'Sana Malik',    '0345-9988776', 'sana@example.com',   NULL,              NULL),
-        (v_company, contacts.next_code(v_company), 'Usman Raza',    '0301-5556677', NULL,                 NULL,              NULL);
+    INSERT INTO contacts.customers (company_id, name, phone, email, birth_date, city_id) VALUES
+        (v_company, 'Junaid Aslam',  '0300-1234567', 'junaid@example.com', DATE '1992-04-18', v_city_khi),
+        (v_company, 'Ayesha Khan',   '0321-7654321', 'ayesha@example.com', DATE '1995-11-02', v_city_lhr),
+        (v_company, 'Bilal Ahmed',   '0333-1112233', NULL,                 NULL,              v_city_fsd),
+        (v_company, 'Sana Malik',    '0345-9988776', 'sana@example.com',   NULL,              NULL),
+        (v_company, 'Usman Raza',    '0301-5556677', NULL,                 NULL,              NULL);
 
     -- ---------------------------------------------------------------- vendors (credit limit is vendor-only)
     INSERT INTO contacts.vendors (company_id, code, name, phone, email, city_id, credit_limit) VALUES

@@ -68,7 +68,6 @@ internal static class PermissionCatalogDefinitions
 
         builder.Module("INVOICE", "Invoice")
             .Screen("NEW_SALE", "New Sale", PermissionActionSets.Sales)
-            .Screen("SALE_RETURN", "Sale Return", PermissionActionSets.Entry)
             .Screen("EXCHANGE_INVOICE", "Exchange Invoice", PermissionActionSets.Sales)
             .Screen("NEW_PURCHASE", "New Purchase", PermissionActionSets.Entry)
             .Screen("PURCHASE_RETURN", "Purchase Return", PermissionActionSets.Entry)

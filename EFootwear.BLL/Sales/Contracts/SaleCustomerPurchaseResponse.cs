@@ -12,5 +12,4 @@ public sealed record SaleCustomerPurchaseResponse(
     DateOnly SaleDate,
     long NetAmount,
     long PaidAmount,
-    long OutstandingAmount,
     IReadOnlyList<SaleCustomerPurchaseLineResponse> Lines);

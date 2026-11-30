@@ -185,7 +185,6 @@ public static class DependencyInjection
         services.AddScoped<ContactOpeningBalanceApplier>();
         services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<CustomerService>();
-        services.AddScoped<CustomerLedgerService>();
         services.AddScoped<IVendorRepository, VendorRepository>();
         services.AddScoped<VendorService>();
         services.AddScoped<VendorLedgerService>();

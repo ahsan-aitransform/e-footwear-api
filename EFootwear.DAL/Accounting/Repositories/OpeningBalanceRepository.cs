@@ -38,19 +38,12 @@ public sealed class OpeningBalanceRepository(DatabaseSession databaseSession, IC
         var rows = accountRows.Select(ToResponse).ToList();
         if (storeId != AccountingScope.HeadOfficeStoreId) return rows;
 
-        // Customers, vendors and staff are company-wide, so their opening balances are listed with the head office.
+        // Vendors and staff are company-wide, so their opening balances are listed with the head office. Customers get no credit and are not listed.
         var contactRows = await databaseContext.Database.SqlQuery<OpeningRow>($"""
             select * from (
-                select cast(null as uuid) as "AccountId", p.id as "CustomerId", cast(null as uuid) as "VendorId", cast(null as uuid) as "StaffId",
+                select cast(null as uuid) as "AccountId", cast(null as uuid) as "CustomerId", p.id as "VendorId", cast(null as uuid) as "StaffId",
                        p.code as "Code", p.name as "Name", c.name as "AreaName",
                        coalesce(v.debit, 0) as "DebitAmount", coalesce(v.credit, 0) as "CreditAmount", v.entry_date as "EntryDate"
-                  from contacts.customers p
-                  left join master.cities c on c.company_id = p.company_id and c.id = p.city_id
-                  left join acct.v_live_opening_balances v on v.company_id = p.company_id and v.customer_id = p.id
-                 where p.company_id = {companyId} and not p.is_deleted
-                union all
-                select cast(null as uuid), cast(null as uuid), p.id, cast(null as uuid), p.code, p.name, c.name,
-                       coalesce(v.debit, 0), coalesce(v.credit, 0), v.entry_date
                   from contacts.vendors p
                   left join master.cities c on c.company_id = p.company_id and c.id = p.city_id
                   left join acct.v_live_opening_balances v on v.company_id = p.company_id and v.vendor_id = p.id

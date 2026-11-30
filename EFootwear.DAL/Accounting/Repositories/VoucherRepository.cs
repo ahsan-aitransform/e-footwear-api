@@ -254,14 +254,28 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
             return accountRows.Select(ToTargetOption(VoucherTargetKindCodes.Account)).ToList();
         }
 
+        if (kindCode == VoucherTargetKindCodes.Customer)
+        {
+            // A customer is named only: customers have no code and no balance.
+            var customerRows = await databaseContext.Database.SqlQuery<CustomerTargetRow>($"""
+                select p.id as "ContactId", p.name as "Title"
+                  from contacts.customers p
+                 where p.company_id = {companyId} and not p.is_deleted and p.status = 'ACTIVE'
+                   and ({pattern}::text is null or p.name ilike {pattern} escape '\' or p.phone ilike {pattern} escape '\')
+                 order by p.name
+                 limit {limit}
+                """).ToListAsync(cancellationToken);
+            return customerRows.Select(row => new VoucherTargetOptionResponse(
+                kindCode, null, row.ContactId, null, null, null, row.Title, "Customer", null, null)).ToList();
+        }
+
         // The table and the balance table are chosen from fixed names (never from user input), so they are safe to put into the SQL text.
         var (contactTable, balanceTable, idColumn) = kindCode switch
         {
-            VoucherTargetKindCodes.Customer => ("contacts.customers", "contacts.customer_balances", "customer_id"),
             VoucherTargetKindCodes.Vendor => ("contacts.vendors", "contacts.vendor_balances", "vendor_id"),
             _ => ("contacts.staff", "contacts.staff_balances", "staff_id"),
         };
-        var typeTitle = kindCode == VoucherTargetKindCodes.Customer ? "Customer" : kindCode == VoucherTargetKindCodes.Vendor ? "Vendor" : "Staff";
+        var typeTitle = kindCode == VoucherTargetKindCodes.Vendor ? "Vendor" : "Staff";
         var contactRows = await databaseContext.Database.SqlQueryRaw<ContactTargetRow>("""
             select p.id as "ContactId", p.code as "Code", p.name as "Title", cast(coalesce(pb.debit_total - pb.credit_total, 0) as bigint) as "Balance"
               from __CONTACT_TABLE__ p
@@ -275,7 +289,7 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
             companyId, (object?)pattern ?? DBNull.Value, limit).ToListAsync(cancellationToken);
         return contactRows.Select(row => new VoucherTargetOptionResponse(
             kindCode, null,
-            kindCode == VoucherTargetKindCodes.Customer ? row.ContactId : null,
+            null,
             kindCode == VoucherTargetKindCodes.Vendor ? row.ContactId : null,
             kindCode == VoucherTargetKindCodes.Staff ? row.ContactId : null,
             row.Code, row.Title, typeTitle, Math.Abs(row.Balance), BalanceSideCodes.SideOf(row.Balance))).ToList();
@@ -363,6 +377,12 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
         public long PostedVoucherCount { get; set; }
         public long VoidVoucherCount { get; set; }
         public long TotalAmount { get; set; }
+    }
+
+    private sealed class CustomerTargetRow
+    {
+        public Guid ContactId { get; set; }
+        public string Title { get; set; } = "";
     }
 
     private sealed class ContactTargetRow
