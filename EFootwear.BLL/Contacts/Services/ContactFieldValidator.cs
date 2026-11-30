@@ -7,7 +7,7 @@ using EFootwear.Domain.MasterData;
 namespace EFootwear.BLL.Contacts.Services;
 
 /// <summary>
-/// Checks and cleans the fields that customers, vendors and staff share: name, phone, email, birth date and city. The three services call
+/// Checks and cleans the fields that customers, vendors and staff share: name, phone, email and city, and the birth date of customers and staff. The services call
 /// it so one rule is written once. <c>kindTitle</c> is Customer, Vendor or Staff and only shapes the error message.
 /// </summary>
 public sealed class ContactFieldValidator(IMasterListRepository masterListRepository, IDateTimeProvider dateTimeProvider)

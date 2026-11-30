@@ -8,7 +8,6 @@ public sealed record VendorWriteRecord(
     string Name,
     string Phone,
     string? Email,
-    DateOnly? BirthDate,
     Guid? CityId,
     long? CreditLimit,
     string StatusCode);

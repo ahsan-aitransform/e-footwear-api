@@ -31,19 +31,19 @@ public class VendorApiTests(ApiTestEnvironment environment)
         var cityId = (await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, CitiesUrl, new { name = "Sahiwal" })).GetProperty("id").GetGuid();
 
         var vendorId = (await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, VendorsUrl, VendorBody(
-            "  Muhammad   Ali ", phone: "0300 1234567", email: "ali@example.test", birthDate: "1990-05-17", cityId: cityId, creditLimit: 50_000))).GetProperty("id").GetGuid();
+            "  Muhammad   Ali ", phone: "0300 1234567", email: "ali@example.test", cityId: cityId, creditLimit: 50_000))).GetProperty("id").GetGuid();
 
         var vendor = await GetVendorAsync(scenario.OwnerClient, vendorId);
         Assert.Matches(@"^103\d{5}$", vendor.GetProperty("code").GetString()!);
         Assert.Equal("Muhammad Ali", vendor.GetProperty("name").GetString());
         Assert.Equal("0300 1234567", vendor.GetProperty("phone").GetString());
         Assert.Equal("ali@example.test", vendor.GetProperty("email").GetString());
-        Assert.Equal("1990-05-17", vendor.GetProperty("birthDate").GetString());
         Assert.Equal("Sahiwal", vendor.GetProperty("cityName").GetString());
         Assert.Equal(50_000, vendor.GetProperty("creditLimit").GetInt64());
         Assert.Equal("ACTIVE", vendor.GetProperty("statusCode").GetString());
         Assert.Equal(0, vendor.GetProperty("balanceAmount").GetInt64());
         Assert.False(vendor.TryGetProperty("cnic", out _));          // the removed fields are gone
+        Assert.False(vendor.TryGetProperty("birthDate", out _));
         Assert.False(vendor.TryGetProperty("fatherName", out _));
     }
 
@@ -64,7 +64,6 @@ public class VendorApiTests(ApiTestEnvironment environment)
     [InlineData("noPhone")]
     [InlineData("badEmail")]
     [InlineData("badPhone")]
-    [InlineData("futureBirthDate")]
     [InlineData("negativeCreditLimit")]
     [InlineData("badStatus")]
     [InlineData("unknownCity")]
@@ -77,7 +76,6 @@ public class VendorApiTests(ApiTestEnvironment environment)
             "noPhone" => VendorBody("No Phone", phone: null),
             "badEmail" => VendorBody("Bad Email", email: "not-an-email"),
             "badPhone" => VendorBody("Bad Phone", phone: "call me"),
-            "futureBirthDate" => VendorBody("Born Tomorrow", birthDate: DateTime.UtcNow.AddDays(30).ToString("yyyy-MM-dd")),
             "negativeCreditLimit" => VendorBody("Negative", creditLimit: -1),
             "badStatus" => VendorBody("Bad Status", statusCode: "SLEEPING"),
             _ => VendorBody("Unknown City", cityId: Guid.NewGuid()),

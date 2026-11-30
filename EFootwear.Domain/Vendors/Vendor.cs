@@ -16,7 +16,6 @@ public sealed class Vendor : IHasRowVersion
     public string Name { get; set; } = "";
     public string? Phone { get; set; }
     public string? Email { get; set; }
-    public DateOnly? BirthDate { get; set; }
     public Guid? CityId { get; set; }
     public long? CreditLimit { get; set; }
     public string Status { get; set; } = ContactStatusCodes.Active;

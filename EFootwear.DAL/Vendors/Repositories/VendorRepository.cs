@@ -73,7 +73,7 @@ public sealed class VendorRepository(DatabaseSession databaseSession, ICurrentUs
 
         var vendor = row.Vendor;
         return new VendorDetailResponse(
-            vendor.Id, vendor.Code, vendor.Name, vendor.Phone, vendor.Email, vendor.BirthDate, vendor.CityId, row.CityName, vendor.CreditLimit, vendor.Status,
+            vendor.Id, vendor.Code, vendor.Name, vendor.Phone, vendor.Email, vendor.CityId, row.CityName, vendor.CreditLimit, vendor.Status,
             vendor.CreatedAt, row.BalanceAmount,
             opening is null ? null : new ContactOpeningBalanceResponse(
                 opening.DebitAmount > 0 ? OpeningBalanceSideCodes.Debit : OpeningBalanceSideCodes.Credit,
@@ -124,7 +124,6 @@ public sealed class VendorRepository(DatabaseSession databaseSession, ICurrentUs
         vendor.Name = record.Name;
         vendor.Phone = record.Phone;
         vendor.Email = record.Email;
-        vendor.BirthDate = record.BirthDate;
         vendor.CityId = record.CityId;
         vendor.CreditLimit = record.CreditLimit;
         vendor.Status = record.StatusCode;
@@ -160,7 +159,7 @@ public sealed class VendorRepository(DatabaseSession databaseSession, ICurrentUs
     }
 
     private static VendorListItemResponse ToListItem(VendorRow row) => new(
-        row.Vendor.Id, row.Vendor.Code, row.Vendor.Name, row.Vendor.Phone, row.Vendor.Email, row.Vendor.BirthDate, row.Vendor.CityId, row.CityName, row.Vendor.CreditLimit,
+        row.Vendor.Id, row.Vendor.Code, row.Vendor.Name, row.Vendor.Phone, row.Vendor.Email, row.Vendor.CityId, row.CityName, row.Vendor.CreditLimit,
         row.Vendor.Status, row.BalanceAmount, row.Vendor.RowVersion);
 
     private sealed class VendorRow

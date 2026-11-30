@@ -30,12 +30,11 @@ public static class ContactTestHelpers
         string name,
         string? phone = "0301 7654321",
         string? email = null,
-        string? birthDate = null,
         Guid? cityId = null,
         long? creditLimit = null,
         string statusCode = "ACTIVE",
         object? openingBalance = null,
-        long? rowVersion = null) => new { name, phone, email, birthDate, cityId, creditLimit, statusCode, openingBalance, rowVersion };
+        long? rowVersion = null) => new { name, phone, email, cityId, creditLimit, statusCode, openingBalance, rowVersion };
 
     /// <summary>A staff member body. storeId is read on create only: an existing staff member changes store through a transfer.</summary>
     public static object StaffMemberBody(

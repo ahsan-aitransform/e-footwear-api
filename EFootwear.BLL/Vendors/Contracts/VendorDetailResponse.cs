@@ -9,7 +9,6 @@ public sealed record VendorDetailResponse(
     string Name,
     string? Phone,
     string? Email,
-    DateOnly? BirthDate,
     Guid? CityId,
     string? CityName,
     long? CreditLimit,

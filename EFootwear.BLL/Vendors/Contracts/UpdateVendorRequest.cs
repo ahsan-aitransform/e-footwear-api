@@ -7,7 +7,6 @@ public sealed record UpdateVendorRequest(
     string Name,
     string? Phone,
     string? Email,
-    DateOnly? BirthDate,
     Guid? CityId,
     long? CreditLimit,
     string StatusCode,

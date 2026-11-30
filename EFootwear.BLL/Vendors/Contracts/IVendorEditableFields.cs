@@ -8,7 +8,6 @@ public interface IVendorEditableFields
     string Name { get; }
     string? Phone { get; }
     string? Email { get; }
-    DateOnly? BirthDate { get; }
     Guid? CityId { get; }
     long? CreditLimit { get; }
     string StatusCode { get; }
