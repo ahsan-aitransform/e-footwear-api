@@ -59,8 +59,8 @@ public sealed class ProductListingService(IProductListingRepository productListi
                ?? throw new DomainException(ErrorKind.NotFound, $"No size has the barcode or product code {normalizedBarcode}.");
     }
 
-    public Task<PagedResult<ProductStockByStoreRowResponse>> ListStockByStoreAsync(PageRequest pageRequest, CancellationToken cancellationToken) =>
-        productListingRepository.ListStockByStoreAsync(pageRequest.Normalized(), cancellationToken);
+    public Task<PagedResult<ProductStockByStoreRowResponse>> ListStockByStoreAsync(ProductStockFilter filter, PageRequest pageRequest, CancellationToken cancellationToken) =>
+        productListingRepository.ListStockByStoreAsync(filter, pageRequest.Normalized(), cancellationToken);
 
     public Task<PagedResult<ProductReportRowResponse>> ListProductReportAsync(ProductReportFilter filter, PageRequest pageRequest, CancellationToken cancellationToken) =>
         productListingRepository.ListProductReportAsync(filter, pageRequest.Normalized(), cancellationToken);

@@ -374,6 +374,7 @@ public static class ApiRoutes
     {
         public const string Root = VersionPrefix + "/price-bands";
         public const string ById = "{priceBandId:guid}";
+        public const string Options = "options";
     }
 
     /// <summary>Staff profiles, salary terms and the company-wide list of staff transfers (docx 3.1 staff, Part 16.1). Staff transfers themselves are posted through <see cref="StaffMembers"/>.</summary>

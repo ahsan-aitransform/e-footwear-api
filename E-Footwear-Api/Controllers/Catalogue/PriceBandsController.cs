@@ -20,6 +20,12 @@ public sealed class PriceBandsController(PriceBandService priceBandService) : Co
     public async Task<ActionResult<IReadOnlyList<PriceBandResponse>>> List(CancellationToken cancellationToken) =>
         Ok(await priceBandService.ListAsync(cancellationToken));
 
+    /// <summary>Names and ranges only, for the price band filters of the product screens and reports, so open to every company user.</summary>
+    [HttpGet(ApiRoutes.PriceBands.Options)]
+    public async Task<ActionResult<IReadOnlyList<PriceBandOptionResponse>>> ListOptions(CancellationToken cancellationToken) =>
+        Ok((await priceBandService.ListAsync(cancellationToken))
+            .Select(band => new PriceBandOptionResponse(band.Id, band.Name, band.MinimumPrice, band.MaximumPrice)).ToList());
+
     [HttpGet(ApiRoutes.PriceBands.ById)]
     [RequirePermission(PermissionCodes.Products.PriceBands.View)]
     public async Task<ActionResult<PriceBandResponse>> Get(Guid priceBandId, CancellationToken cancellationToken) =>

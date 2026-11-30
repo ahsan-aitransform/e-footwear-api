@@ -23,17 +23,18 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
     public Task<PagedResult<PriceChangeRowResponse>> PreviewOldToNewAsync(OldToNewPriceChangeRequest request, PageRequest pageRequest, CancellationToken cancellationToken) =>
         PreviewAsync(request.StoreId, request.DepartmentId, One(request.CategoryId), One(request.BrandId), request.PriceType, pageRequest,
             (parameters, current) => $"{current} = {parameters.Add(request.OldPrice)}", (parameters, _) => parameters.Add(request.NewPrice),
-            cancellationToken);
+            cancellationToken, priceBandIds: One(request.PriceBandId));
 
     public Task<PagedResult<PriceChangeRowResponse>> PreviewPercentageAsync(PercentagePriceChangeRequest request, PageRequest pageRequest, CancellationToken cancellationToken)
     {
         if (request is { IncreasePercent: null, DecreasePercent: null })
             return PreviewAsync(request.StoreId, request.DepartmentId, request.CategoryIds, request.BrandIds, PriceTypeCodes.Sale, pageRequest,
-                (_, _) => "true", (_, current) => current, cancellationToken, (request.MinimumStock, request.MaximumStock));
+                (_, _) => "true", (_, current) => current, cancellationToken, (request.MinimumStock, request.MaximumStock), request.PriceBandIds);
         var multiplier = request.IncreasePercent is { } increase ? 100m + increase : 100m - request.DecreasePercent!.Value;
         return PreviewAsync(request.StoreId, request.DepartmentId, request.CategoryIds, request.BrandIds, PriceTypeCodes.Sale, pageRequest,
             (parameters, current) => PercentageCondition(parameters, current, multiplier),
-            (parameters, current) => PercentageNewPrice(parameters, current, multiplier), cancellationToken, (request.MinimumStock, request.MaximumStock));
+            (parameters, current) => PercentageNewPrice(parameters, current, multiplier), cancellationToken, (request.MinimumStock, request.MaximumStock),
+            request.PriceBandIds);
     }
 
     public async Task<int> ApplyOldToNewAsync(Guid batchId, OldToNewPriceChangeRequest request, Guid changedBy, CancellationToken cancellationToken)
@@ -43,7 +44,7 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
         var condition = $"{current} = {parameters.Add(request.OldPrice)}";
         var newPrice = parameters.Add(request.NewPrice);
         return await ApplyAsync(batchId, request.PriceType, request.StoreId, request.DepartmentId, One(request.CategoryId), One(request.BrandId), productIds: null,
-                                condition, newPrice, PriceChangeReasonCodes.BulkOldToNew, parameters, changedBy, cancellationToken);
+                                condition, newPrice, PriceChangeReasonCodes.BulkOldToNew, parameters, changedBy, cancellationToken, priceBandIds: One(request.PriceBandId));
     }
 
     public async Task<int> ApplyPercentageAsync(Guid batchId, PercentagePriceChangeRequest request, Guid changedBy, CancellationToken cancellationToken)
@@ -55,7 +56,7 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
         var newPrice = PercentageNewPrice(parameters, current, multiplier);
         return await ApplyAsync(batchId, PriceTypeCodes.Sale, request.StoreId, request.DepartmentId, request.CategoryIds, request.BrandIds, productIds: null,
                                 condition, newPrice, PriceChangeReasonCodes.BulkPercentage, parameters, changedBy, cancellationToken,
-                                (request.MinimumStock, request.MaximumStock));
+                                (request.MinimumStock, request.MaximumStock), request.PriceBandIds);
     }
 
     public async Task<int> ApplyNewSalePriceAsync(Guid batchId, SetNewSalePriceRequest request, Guid changedBy, CancellationToken cancellationToken)
@@ -65,7 +66,7 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
         var newPrice = parameters.Add(request.NewSalePrice);
         var condition = $"{current} <> {newPrice}";
         return await ApplyAsync(batchId, PriceTypeCodes.Sale, request.StoreId, departmentId: null, categoryIds: null, brandIds: null, request.ProductIds.ToArray(),
-                                condition, newPrice, PriceChangeReasonCodes.NewSalePrice, parameters, changedBy, cancellationToken);
+                                condition, newPrice, PriceChangeReasonCodes.NewSalePrice, parameters, changedBy, cancellationToken, priceBandIds: One(request.PriceBandId));
     }
 
     public async Task<(int RestoredCount, int SkippedCount)> RestorePreviousSalePricesAsync(Guid batchId, Guid storeId, IReadOnlyCollection<Guid> productIds,
@@ -119,7 +120,8 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
 
     private async Task<int> ApplyAsync(Guid batchId, string priceType, Guid? storeId, Guid? departmentId, IReadOnlyList<Guid>? categoryIds, IReadOnlyList<Guid>? brandIds, Guid[]? productIds,
                                        string condition, string newPriceExpression, string reason, SqlParameterList parameters, Guid changedBy,
-                                       CancellationToken cancellationToken, (decimal? Minimum, decimal? Maximum) stockRange = default)
+                                       CancellationToken cancellationToken, (decimal? Minimum, decimal? Maximum) stockRange = default,
+                                       IReadOnlyList<Guid>? priceBandIds = null)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         await databaseContext.SaveChangesAsync(cancellationToken);
@@ -130,7 +132,8 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
         var priceTypeParameter = parameters.Add(priceType);
         var store = storeId is { } id ? parameters.Add(id) : null;
         var current = CurrentPriceExpression(priceType, store is not null);
-        var filters = BuildFilters(departmentId, categoryIds, brandIds, productIds, parameters) + BuildStockRangeFilter(stockRange, store, parameters);
+        var filters = BuildFilters(departmentId, categoryIds, brandIds, productIds, parameters) + BuildStockRangeFilter(stockRange, store, parameters)
+                      + BuildPriceBandFilter(priceBandIds, parameters);
         var storeJoin = store is null ? "" : $"left join catalog.store_price_overrides so on so.company_id = v.company_id and so.variant_id = v.id and so.store_id = {store}";
         var maximum = CataloguePriceRules.MaximumPrice;
 
@@ -203,7 +206,8 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
     private async Task<PagedResult<PriceChangeRowResponse>> PreviewAsync(Guid? storeId, Guid? departmentId, IReadOnlyList<Guid>? categoryIds, IReadOnlyList<Guid>? brandIds, string priceType,
                                                                         PageRequest pageRequest, Func<SqlParameterList, string, string> condition,
                                                                         Func<SqlParameterList, string, string> newPrice, CancellationToken cancellationToken,
-                                                                        (decimal? Minimum, decimal? Maximum) stockRange = default)
+                                                                        (decimal? Minimum, decimal? Maximum) stockRange = default,
+                                                                        IReadOnlyList<Guid>? priceBandIds = null)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var parameters = new SqlParameterList();
@@ -212,7 +216,8 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
         var current = CurrentPriceExpression(priceType, store is not null);
         var conditionSql = condition(parameters, current);
         var newPriceSql = newPrice(parameters, current);
-        var filters = BuildFilters(departmentId, categoryIds, brandIds, null, parameters) + BuildStockRangeFilter(stockRange, store, parameters);
+        var filters = BuildFilters(departmentId, categoryIds, brandIds, null, parameters) + BuildStockRangeFilter(stockRange, store, parameters)
+                      + BuildPriceBandFilter(priceBandIds, parameters);
         var storeJoin = store is null ? "" : $"left join catalog.store_price_overrides so on so.company_id = v.company_id and so.variant_id = v.id and so.store_id = {store}";
         var stockCondition = store is null ? "" : $"and sb.store_id = {store}";
         var currentSale = store is null ? "vp.sale_price" : "coalesce(so.sale_price, vp.sale_price)";
@@ -255,6 +260,10 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
 
     private string PercentageCondition(SqlParameterList parameters, string current, decimal multiplier) =>
         $"{PercentageNewPrice(parameters, current, multiplier)} <> {current}";
+
+    /// <summary>Only the sizes whose list sale price is in one of the bands (as the price is before the change).</summary>
+    private static string BuildPriceBandFilter(IReadOnlyList<Guid>? priceBandIds, SqlParameterList parameters) =>
+        priceBandIds is { Count: > 0 } ? " and " + PriceBandSql.IsInAny(parameters.Add(priceBandIds.ToArray())) : "";
 
     /// <summary>The stock of the size in the store, or in all stores together when no store is chosen.</summary>
     private static string BuildStockRangeFilter((decimal? Minimum, decimal? Maximum) range, string? store, SqlParameterList parameters)

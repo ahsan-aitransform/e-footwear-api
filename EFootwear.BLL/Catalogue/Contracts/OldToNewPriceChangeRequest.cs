@@ -13,4 +13,5 @@ public sealed record OldToNewPriceChangeRequest(
     Guid? BrandId,
     long OldPrice,
     long NewPrice,
-    Guid? ClientTransactionId);
+    Guid? ClientTransactionId,
+    Guid? PriceBandId = null);

@@ -13,7 +13,8 @@ namespace EFootwear.DAL.Catalogue.Repositories;
 /// Product discounts as promotion rules. A rule made here covers exactly ONE store and the in-store point of sale channel (the database requires a
 /// store-scoped rule to name its channel), and has product targets, so ending a product's discount in a store is deleting that target. Every rule is marked
 /// created_from PRODUCT_DISCOUNT and carries the batch id of the request that made it. Rows are inserted in separate statements (rule, store, channel,
-/// targets) because the rule targets' trigger reads the rule row. Rules of other origins (ordinary promotions) are never touched.
+/// targets) because the rule targets' trigger reads the rule row. A discount limited to price bands targets the matching sizes instead of products,
+/// because a band belongs to a size. Rules of other origins (ordinary promotions) are never touched.
 /// </summary>
 public sealed class ProductDiscountRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IProductDiscountRepository
 {
@@ -115,7 +116,8 @@ public sealed class ProductDiscountRepository(DatabaseSession databaseSession, I
             where t.company_id = {companyId} and t.rule_id = r.id and r.company_id = t.company_id
               and r.created_from = {ProductDiscountRuleCodes.CreatedFromProductDiscount} and r.status = {ProductDiscountRuleCodes.StatusPublished} and not r.is_deleted
               and rs.company_id = r.company_id and rs.rule_id = r.id and rs.store_id = any({storeArray})
-              and t.product_id = any({productArray})
+              and (t.product_id = any({productArray})
+                   or t.variant_id in (select v.id from catalog.variants v where v.company_id = {companyId} and v.product_id = any({productArray})))
             """, cancellationToken);
 
         // A rule that lost its last product has nothing left to discount.
@@ -142,9 +144,14 @@ public sealed class ProductDiscountRepository(DatabaseSession databaseSession, I
         var stockText = request.MinimumStock is null && request.MaximumStock is null ? "" : $" (stock {request.MinimumStock ?? 0:0.###} to {request.MaximumStock?.ToString("0.###") ?? "any"})";
         var name = $"{discountText} at {storeName}{stockText}";
 
+        var isLimitedToBands = request.PriceBandIds is { Count: > 0 };
         var ruleId = await InsertRuleAsync(databaseContext, batchId, name, discountType, discountValue, request.MinimumStock, request.MaximumStock, request.StoreId, channelId,
+                                           isLimitedToBands ? ProductDiscountRuleCodes.TargetTypeVariant : ProductDiscountRuleCodes.TargetTypeProduct,
                                            createdBy, cancellationToken);
-        await InsertTargetsAsync(databaseContext, ruleId, productIds, cancellationToken);
+        if (isLimitedToBands)
+            await InsertSizeTargetsAsync(databaseContext, ruleId, await ListCandidateVariantIdsAsync(databaseContext, request, cancellationToken), cancellationToken);
+        else
+            await InsertTargetsAsync(databaseContext, ruleId, productIds, cancellationToken);
         return productIds.Length;
     }
 
@@ -160,20 +167,21 @@ public sealed class ProductDiscountRepository(DatabaseSession databaseSession, I
             var storeName = await databaseContext.Database.SqlQuery<string>($"select name as \"Value\" from core.stores where company_id = {companyId} and id = {storeId}")
                 .SingleAsync(cancellationToken);
             var name = $"Discount {discountPercent:0.##}% on {productCode} at {storeName}";
-            var ruleId = await InsertRuleAsync(databaseContext, batchId, name, ProductDiscountRuleCodes.DiscountTypePercent, discountPercent, null, null, storeId, channelId, createdBy, cancellationToken);
+            var ruleId = await InsertRuleAsync(databaseContext, batchId, name, ProductDiscountRuleCodes.DiscountTypePercent, discountPercent, null, null, storeId, channelId,
+                                               ProductDiscountRuleCodes.TargetTypeProduct, createdBy, cancellationToken);
             await InsertTargetsAsync(databaseContext, ruleId, [productId], cancellationToken);
         }
     }
 
     private async Task<Guid> InsertRuleAsync(ApplicationDatabaseContext databaseContext, Guid batchId, string name, string discountType, decimal discountValue, decimal? stockMinimum,
-                                             decimal? stockMaximum, Guid storeId, Guid channelId, Guid createdBy, CancellationToken cancellationToken)
+                                             decimal? stockMaximum, Guid storeId, Guid channelId, string targetType, Guid createdBy, CancellationToken cancellationToken)
     {
         var companyId = currentUser.CompanyId;
         var ruleId = Guid.CreateVersion7();
         await databaseContext.Database.ExecuteSqlAsync($"""
             insert into promo.rules (company_id, id, name, discount_type, discount_value, target_type, stock_min, stock_max, starts_at, ends_at, priority, status,
                                      created_from, created_batch_id, created_by)
-            values ({companyId}, {ruleId}, {name}, {discountType}, {discountValue}, {ProductDiscountRuleCodes.TargetTypeProduct},
+            values ({companyId}, {ruleId}, {name}, {discountType}, {discountValue}, {targetType},
                     {stockMinimum}, {stockMaximum}, now(), null, 0, {ProductDiscountRuleCodes.StatusPublished},
                     {ProductDiscountRuleCodes.CreatedFromProductDiscount}, {batchId}, {createdBy})
             """, cancellationToken);
@@ -191,11 +199,28 @@ public sealed class ProductDiscountRepository(DatabaseSession databaseSession, I
             """, cancellationToken);
     }
 
+    private async Task InsertSizeTargetsAsync(ApplicationDatabaseContext databaseContext, Guid ruleId, Guid[] variantIds, CancellationToken cancellationToken)
+    {
+        var companyId = currentUser.CompanyId;
+        await databaseContext.Database.ExecuteSqlAsync($"""
+            insert into promo.rule_targets (company_id, id, rule_id, variant_id)
+            select {companyId}, uuidv7(), {ruleId}, variant_id from unnest({variantIds}::uuid[]) as t(variant_id)
+            """, cancellationToken);
+    }
+
+    /// <summary>The sizes that match the filters: the ones a discount limited to price bands covers.</summary>
+    private async Task<Guid[]> ListCandidateVariantIdsAsync(ApplicationDatabaseContext databaseContext, StockRangeDiscountRequest request, CancellationToken cancellationToken)
+    {
+        var parameters = new SqlParameterList();
+        var (candidateSql, _) = BuildCandidateSql(request, parameters, listSizes: true);
+        return (await databaseContext.Database.SqlQueryRaw<Guid>(candidateSql, parameters.ToArray()).ToListAsync(cancellationToken)).ToArray();
+    }
+
     /// <summary>
     /// The matching products with at least one active size inside the stock range, when one is given (a size with no stock row counts as stock 0, like the engine
     /// does), with the store's stock, sale price and current discount. Returned as a SELECT that other statements wrap.
     /// </summary>
-    private (string Sql, int ParameterCount) BuildCandidateSql(StockRangeDiscountRequest request, SqlParameterList parameters)
+    private (string Sql, int ParameterCount) BuildCandidateSql(StockRangeDiscountRequest request, SqlParameterList parameters, bool listSizes = false)
     {
         var company = parameters.Add(currentUser.CompanyId);
         var store = parameters.Add(request.StoreId);
@@ -205,11 +230,14 @@ public sealed class ProductDiscountRepository(DatabaseSession databaseSession, I
         if (request.BrandIds is { Count: > 0 }) filters.Append($" and p.brand_id = any({parameters.Add(request.BrandIds.ToArray())})");
         if (request.MinimumStock is { } minimum) filters.Append($" and coalesce(sb.qty_on_hand, 0) >= {parameters.Add(minimum)}");
         if (request.MaximumStock is { } maximum) filters.Append($" and coalesce(sb.qty_on_hand, 0) <= {parameters.Add(maximum)}");
-        var sql = new StringBuilder($"""
+        if (request.PriceBandIds is { Count: > 0 }) filters.Append(" and " + PriceBandSql.IsInAny(parameters.Add(request.PriceBandIds.ToArray())));
+        var productColumns = """
             select p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", b.name as "BrandName", g.name as "GenderName", s.name as "SeasonName",
                    l.name as "LocationName", sum(coalesce(sb.qty_on_hand, 0)) as "StockQuantity", max(coalesce(so.sale_price, vp.sale_price)) as "SalePrice",
                    min(coalesce(so.sale_price, vp.sale_price)) as "LowestSalePrice",
                    max(ep.discount_percent) as "DiscountPercent", coalesce(max(ep.discount_amount), 0) as "DiscountAmount"
+            """;
+        var source = $"""
             from catalog.products p
             join catalog.variants v on v.company_id = p.company_id and v.product_id = p.id and not v.is_deleted and v.status = 'ACTIVE'
             join catalog.variant_prices vp on vp.company_id = v.company_id and vp.variant_id = v.id
@@ -222,9 +250,18 @@ public sealed class ProductDiscountRepository(DatabaseSession databaseSession, I
             left join master.seasons s on s.company_id = p.company_id and s.id = p.season_id
             left join master.locations l on l.company_id = p.company_id and l.id = p.location_id
             where p.company_id = {company} and not p.is_deleted and p.status = 'ACTIVE'{filters}
-            group by p.id, p.code, p.name, b.name, g.name, s.name, l.name
-            """);
-        return (sql.ToString(), 0);
+            """;
+        var sql = listSizes
+            ? $"""
+              select v.id as "Value"
+              {source}
+              """
+            : $"""
+              {productColumns}
+              {source}
+              group by p.id, p.code, p.name, b.name, g.name, s.name, l.name
+              """;
+        return (sql, 0);
     }
 
     private sealed class StockRangeRow

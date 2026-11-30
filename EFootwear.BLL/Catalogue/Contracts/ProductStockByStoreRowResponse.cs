@@ -9,4 +9,5 @@ public sealed record ProductStockByStoreRowResponse(
     string StoreName,
     string SizeCode,
     string Barcode,
-    decimal StockQuantity);
+    decimal StockQuantity,
+    string? PriceBandName = null);

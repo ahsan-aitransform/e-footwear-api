@@ -18,4 +18,5 @@ public sealed record StockRangeDiscountRequest(
     decimal? MaximumStock,
     string? DiscountType,
     decimal? DiscountValue,
-    Guid? ClientTransactionId);
+    Guid? ClientTransactionId,
+    IReadOnlyList<Guid>? PriceBandIds = null);

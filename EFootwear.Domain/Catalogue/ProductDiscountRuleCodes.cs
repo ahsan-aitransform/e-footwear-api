@@ -13,6 +13,8 @@ public static class ProductDiscountRuleCodes
     /// <summary>Whole rupees off each piece.</summary>
     public const string DiscountTypeAmount = "AMOUNT";
     public const string TargetTypeProduct = "PRODUCT";
+    /// <summary>The rule names single sizes (a discount limited to price bands).</summary>
+    public const string TargetTypeVariant = "VARIANT";
     public const string StatusPublished = "PUBLISHED";
     public const string StatusCancelled = "CANCELLED";
 

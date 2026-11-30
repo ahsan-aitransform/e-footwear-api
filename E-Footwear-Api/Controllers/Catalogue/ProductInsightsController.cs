@@ -36,8 +36,9 @@ public sealed class ProductInsightsController(ProductListingService productListi
     /// <summary>The text to look for (name, code or barcode) goes in the page query's search text.</summary>
     [HttpGet(ApiRoutes.Products.StockByStore)]
     [RequirePermission(PermissionCodes.Products.ProductsStockWithSizesOnMultipleStores.View)]
-    public async Task<ActionResult<PagedResult<ProductStockByStoreRowResponse>>> ListStockByStore([FromQuery] PageQuery pageQuery, CancellationToken cancellationToken) =>
-        await productListingService.ListStockByStoreAsync(pageQuery.ToPageRequest(), cancellationToken);
+    public async Task<ActionResult<PagedResult<ProductStockByStoreRowResponse>>> ListStockByStore(
+        [FromQuery] PageQuery pageQuery, [FromQuery] ProductStockFilter filter, CancellationToken cancellationToken) =>
+        await productListingService.ListStockByStoreAsync(filter, pageQuery.ToPageRequest(), cancellationToken);
 
     [HttpGet(ApiRoutes.Products.Report)]
     [RequirePermission(PermissionCodes.Products.ProductReport.View)]

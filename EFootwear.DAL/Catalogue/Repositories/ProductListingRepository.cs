@@ -27,7 +27,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
     {
         ["productName"] = "p.name", ["productCode"] = "p.code", ["barcode"] = "v.barcode", ["sizeCode"] = "v.size_code", ["unit"] = "u.name",
         ["stock"] = "stock.quantity", ["purchasePrice"] = "vp.purchase_price", ["department"] = "d.name", ["category"] = "c.name", ["brand"] = "b.name",
-        ["gender"] = "g.name", ["season"] = "s.name", ["color"] = "col.name", ["status"] = "p.status",
+        ["gender"] = "g.name", ["season"] = "s.name", ["color"] = "col.name", ["status"] = "p.status", ["priceBand"] = "pb.min_price",
     };
 
     public async Task<PagedResult<ProductVariantListItemResponse>> ListVariantRowsAsync(ProductListFilter filter, PageRequest pageRequest, CancellationToken cancellationToken)
@@ -53,6 +53,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         if (filter.GenderId is { } genderId) where.Append($" and p.gender_id = {parameters.Add(genderId)}");
         if (filter.SeasonId is { } seasonId) where.Append($" and p.season_id = {parameters.Add(seasonId)}");
         if (filter.ColorId is { } colorId) where.Append($" and v.color_id = {parameters.Add(colorId)}");
+        if (filter.PriceBandId is { } priceBandId) where.Append(" and " + PriceBandSql.IsInAny(parameters.Add(new[] { priceBandId })));
         if (pageRequest.SearchText is { } searchText)
             where.Append(" and " + BuildSearchCondition(searchText, parameters));
 
@@ -69,10 +70,12 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
                    p.name as "ProductName", p.name_ur as "ProductNameUrdu", u.name as "UnitName", v.size_code as "SizeCode", col.name as "ColorName",
                    coalesce(stock.quantity, 0) as "StockQuantity", vp.purchase_price as "PurchasePrice", {salePrice} as "SalePrice",
                    {discountPercent} as "DiscountPercent", {discountAmount} as "DiscountAmount",
-                   d.name as "DepartmentName", c.name as "CategoryName", b.name as "BrandName", g.name as "GenderName", s.name as "SeasonName", v.status as "Status"
+                   d.name as "DepartmentName", c.name as "CategoryName", b.name as "BrandName", g.name as "GenderName", s.name as "SeasonName", v.status as "Status",
+                   pb.name as "PriceBandName"
             from catalog.variants v
             join catalog.products p on p.company_id = v.company_id and p.id = v.product_id
             join catalog.variant_prices vp on vp.company_id = v.company_id and vp.variant_id = v.id
+            {PriceBandSql.Join}
             join master.departments d on d.company_id = p.company_id and d.id = p.department_id
             join master.categories c on c.company_id = p.company_id and c.id = p.category_id
             left join master.brands b on b.company_id = p.company_id and b.id = p.brand_id
@@ -176,7 +179,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         public string Name { get; set; } = "";
     }
 
-    public async Task<PagedResult<ProductStockByStoreRowResponse>> ListStockByStoreAsync(PageRequest pageRequest, CancellationToken cancellationToken)
+    public async Task<PagedResult<ProductStockByStoreRowResponse>> ListStockByStoreAsync(ProductStockFilter filter, PageRequest pageRequest, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var parameters = new SqlParameterList();
@@ -187,22 +190,25 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             var pattern = parameters.Add(LikePattern.Contains(searchText));
             search = $"and (p.name ilike {pattern} escape '\\' or p.code ilike {pattern} escape '\\' or v.barcode ilike {pattern} escape '\\')";
         }
+        var band = filter.PriceBandId is { } priceBandId ? "and " + PriceBandSql.IsInAny(parameters.Add(new[] { priceBandId })) : "";
         var take = parameters.Add(pageRequest.PageSize);
         var skip = parameters.Add(pageRequest.SkippedItemCount);
 
         var rows = await databaseContext.Database.SqlQueryRaw<StockByStoreRow>($"""
             select count(*) over() as "TotalCount", p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", st.id as "StoreId", st.name as "StoreName",
-                   v.size_code as "SizeCode", v.barcode as "Barcode", sb.qty_on_hand as "StockQuantity"
+                   v.size_code as "SizeCode", v.barcode as "Barcode", sb.qty_on_hand as "StockQuantity", pb.name as "PriceBandName"
             from inv.stock_balances sb
             join catalog.variants v on v.company_id = sb.company_id and v.id = sb.variant_id and not v.is_deleted
             join catalog.products p on p.company_id = v.company_id and p.id = v.product_id and not p.is_deleted
             join core.stores st on st.company_id = sb.company_id and st.id = sb.store_id
-            where sb.company_id = {company} and sb.qty_on_hand > 0 and core.store_allowed(sb.store_id) {search}
+            left join catalog.variant_prices vp on vp.company_id = v.company_id and vp.variant_id = v.id
+            {PriceBandSql.Join}
+            where sb.company_id = {company} and sb.qty_on_hand > 0 and core.store_allowed(sb.store_id) {search} {band}
             order by p.name, p.id, st.name, {NaturalSizeOrder}
             limit {take} offset {skip}
             """, parameters.ToArray()).ToListAsync(cancellationToken);
         var items = rows.Select(row => new ProductStockByStoreRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName,
-                                                                          row.SizeCode, row.Barcode, row.StockQuantity)).ToList();
+                                                                          row.SizeCode, row.Barcode, row.StockQuantity, row.PriceBandName)).ToList();
         return new PagedResult<ProductStockByStoreRowResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, rows.FirstOrDefault()?.TotalCount ?? 0);
     }
 
@@ -216,6 +222,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         if (filter.SeasonId is { } seasonId) where.Append($" and p.season_id = {parameters.Add(seasonId)}");
         if (filter.ColorId is { } colorId)
             where.Append($" and exists (select 1 from catalog.variants cv where cv.company_id = p.company_id and cv.product_id = p.id and not cv.is_deleted and cv.color_id = {parameters.Add(colorId)})");
+        if (filter.PriceBandId is { } priceBandId) where.Append(" and " + PriceBandSql.IsInAny(parameters.Add(new[] { priceBandId })));
         if (pageRequest.SearchText is { } searchText)
         {
             var pattern = parameters.Add(LikePattern.Contains(searchText));
@@ -231,10 +238,12 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
                    (select string_agg(distinct col.name, ', ' order by col.name) from catalog.variants cv
                       join master.colors col on col.company_id = cv.company_id and col.id = cv.color_id
                      where cv.company_id = p.company_id and cv.product_id = p.id and not cv.is_deleted) as "ColorName",
-                   st.id as "StoreId", st.name as "StoreName", coalesce(sum(sb.qty_on_hand), 0) as "StockQuantity"
+                   st.id as "StoreId", st.name as "StoreName", coalesce(sum(sb.qty_on_hand), 0) as "StockQuantity",
+                   string_agg(distinct pb.name, ', ' order by pb.name) as "PriceBandName"
             from catalog.products p
             join catalog.variants v on v.company_id = p.company_id and v.product_id = p.id and not v.is_deleted
             join catalog.variant_prices vp on vp.company_id = v.company_id and vp.variant_id = v.id
+            {PriceBandSql.Join}
             join core.stores st on st.company_id = p.company_id and st.id <> '00000000-0000-0000-0000-000000000000'::uuid and st.is_active and core.store_allowed(st.id)
             left join catalog.store_price_overrides so on so.company_id = v.company_id and so.variant_id = v.id and so.store_id = st.id
             left join inv.stock_balances sb on sb.company_id = v.company_id and sb.variant_id = v.id and sb.store_id = st.id
@@ -246,7 +255,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             limit {take} offset {skip}
             """, parameters.ToArray()).ToListAsync(cancellationToken);
         var items = rows.Select(row => new ProductReportRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.PurchasePrice, row.SalePrice, row.BrandName,
-                                                                    row.SeasonName, row.ColorName, row.StoreId, row.StoreName, row.StockQuantity)).ToList();
+                                                                    row.SeasonName, row.ColorName, row.StoreId, row.StoreName, row.StockQuantity, row.PriceBandName)).ToList();
         return new PagedResult<ProductReportRowResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, rows.FirstOrDefault()?.TotalCount ?? 0);
     }
 
@@ -290,11 +299,12 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         return new ProductVariantListItemResponse(row.ProductId, row.VariantId, row.ProductCode, row.Barcode, row.ProductName, row.ProductNameUrdu, row.UnitName,
             row.SizeCode, row.ColorName, row.StockQuantity, row.PurchasePrice, row.SalePrice, row.DiscountPercent, row.DiscountAmount, netPrice,
             ProductPricingFormulas.MarginPercent(netPrice, row.PurchasePrice), ProductPricingFormulas.MarkupPercent(netPrice, row.PurchasePrice),
-            row.DepartmentName, row.CategoryName, row.BrandName, row.GenderName, row.SeasonName, row.Status);
+            row.DepartmentName, row.CategoryName, row.BrandName, row.GenderName, row.SeasonName, row.Status, row.PriceBandName);
     }
 
     private sealed class VariantListRow
     {
+        public string? PriceBandName { get; set; }
         public long TotalCount { get; set; }
         public Guid ProductId { get; set; }
         public Guid VariantId { get; set; }
@@ -340,6 +350,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
 
     private sealed class StockByStoreRow
     {
+        public string? PriceBandName { get; set; }
         public long TotalCount { get; set; }
         public Guid ProductId { get; set; }
         public string ProductCode { get; set; } = "";
@@ -353,6 +364,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
 
     private sealed class ProductReportRow
     {
+        public string? PriceBandName { get; set; }
         public long TotalCount { get; set; }
         public Guid ProductId { get; set; }
         public string ProductCode { get; set; } = "";

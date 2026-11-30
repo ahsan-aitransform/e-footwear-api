@@ -13,4 +13,5 @@ public sealed record ProductListFilter(
     Guid? GenderId = null,
     Guid? SeasonId = null,
     Guid? ColorId = null,
-    bool OnlyActive = false);
+    bool OnlyActive = false,
+    Guid? PriceBandId = null);

@@ -19,4 +19,5 @@ public sealed record PercentagePriceChangeRequest(
     decimal? DecreasePercent,
     Guid? ClientTransactionId,
     decimal? MinimumStock = null,
-    decimal? MaximumStock = null);
+    decimal? MaximumStock = null,
+    IReadOnlyList<Guid>? PriceBandIds = null);

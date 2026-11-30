@@ -30,4 +30,5 @@ public sealed record ProductVariantListItemResponse(
     string? BrandName,
     string? GenderName,
     string? SeasonName,
-    string Status);
+    string Status,
+    string? PriceBandName = null);
