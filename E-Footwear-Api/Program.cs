@@ -3,9 +3,11 @@ using E_Footwear_Api.Authentication;
 using E_Footwear_Api.Authorization;
 using E_Footwear_Api.Cli;
 using E_Footwear_Api.Constants;
+using E_Footwear_Api.Errors;
 using E_Footwear_Api.Middleware;
 using E_Footwear_Api.Routing;
 using EFootwear.DAL;
+using EFootwear.Domain.Common;
 using EFootwear.Domain.Security;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -58,7 +60,8 @@ namespace E_Footwear_Api
                 .Enrich.WithProperty("Application", ApplicationName)
                 .Enrich.WithProperty("Environment", hostContext.HostingEnvironment.EnvironmentName));
 
-            builder.Services.AddControllers();
+            builder.Services.AddControllers()
+                .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = InvalidRequestResponse.Create);
             builder.Services.AddOpenApi(options => options.AddDocumentTransformer<BearerSecurityTransformer>());
             builder.Services.AddDal(builder.Configuration);
 
@@ -81,11 +84,12 @@ namespace E_Footwear_Api
             builder.Services.AddRateLimiter(options =>
             {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-                options.OnRejected = (context, _) =>
+                options.OnRejected = async (context, cancellationToken) =>
                 {
                     Log.Warning("Rate limit hit on {Path} from {ClientIpAddress}", context.HttpContext.Request.Path,
                                 context.HttpContext.Connection.RemoteIpAddress);
-                    return ValueTask.CompletedTask;
+                    await ProblemDetailsWriter.WriteAsync(context.HttpContext, StatusCodes.Status429TooManyRequests, "Too many requests",
+                        UserMessages.TooManyRequests, ErrorCodes.TooManyRequests, cancellationToken);
                 };
                 options.AddPolicy(LoginRateLimit.PolicyName, httpContext => RateLimitPartition.GetFixedWindowLimiter(
                     httpContext.Connection.RemoteIpAddress?.ToString() ?? LoginRateLimit.UnknownClientAddress,
@@ -126,6 +130,12 @@ namespace E_Footwear_Api
                     diagnosticContext.Set("ClientIp", httpContext.Connection.RemoteIpAddress?.ToString());
             });
             app.UseExceptionHandler();
+            // An answer that would otherwise be empty (an unknown address, a wrong method) gets the same error format.
+            app.UseStatusCodePages(context => ProblemDetailsWriter.WriteAsync(
+                context.HttpContext, context.HttpContext.Response.StatusCode, "Request failed",
+                context.HttpContext.Response.StatusCode == StatusCodes.Status404NotFound ? UserMessages.AddressNotFound : UserMessages.UnreadableRequest,
+                context.HttpContext.Response.StatusCode == StatusCodes.Status404NotFound ? ErrorCodes.NotFound : ErrorCodes.ValidationFailed,
+                context.HttpContext.RequestAborted));
 
             if (app.Environment.IsDevelopment())
             {

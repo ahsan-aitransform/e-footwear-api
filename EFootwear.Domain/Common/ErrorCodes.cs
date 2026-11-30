@@ -30,6 +30,12 @@ public static class ErrorCodes
     public const string DocumentNumberWouldRepeat = "DOCUMENT_NUMBER_WOULD_REPEAT";
     public const string InternalServerError = "INTERNAL_SERVER_ERROR";
 
+    /// <summary>The database cannot be reached or does not answer; trying again later can work.</summary>
+    public const string DatabaseUnavailable = "DATABASE_UNAVAILABLE";
+
+    /// <summary>The database is behind the application: a migration has not been applied.</summary>
+    public const string DatabaseOutOfDate = "DATABASE_OUT_OF_DATE";
+
     /// <summary>The default code for an error kind, used when the thrower does not name a more specific one.</summary>
     public static string ForKind(ErrorKind kind) => kind switch
     {
