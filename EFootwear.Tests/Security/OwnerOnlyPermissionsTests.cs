@@ -4,11 +4,12 @@ using EFootwear.Domain.Security.Permissions;
 
 namespace EFootwear.Tests.Security;
 
-/// <summary>Managing prices and discounts, and the stock of all stores, is the company owner's alone.</summary>
+/// <summary>Managing prices and discounts, and printing or exporting the stock of all stores, is the company owner's alone.</summary>
 public class OwnerOnlyPermissionsTests
 {
     [Theory]
-    [InlineData("PRODUCTS.PRODUCTS_STOCK_WITH_SIZES_ON_MULTIPLE_STORES.VIEW")]
+    [InlineData("PRODUCTS.PRODUCTS_STOCK_WITH_SIZES_ON_MULTIPLE_STORES.PRINT")]
+    [InlineData("PRODUCTS.PRODUCTS_STOCK_WITH_SIZES_ON_MULTIPLE_STORES.EXPORT")]
     [InlineData("PRICE_CHANGE")]
     [InlineData("DISCOUNT_MANUAL")]
     [InlineData("INVOICE.NEW_SALE.GIVE_DISCOUNT")]
@@ -28,10 +29,17 @@ public class OwnerOnlyPermissionsTests
     [InlineData("PRODUCTS.NEW_PRODUCT.ADD")]
     [InlineData("PRODUCTS.PRICE_BANDS.VIEW")]
     [InlineData("PRODUCTS.PRICE_CHECK.VIEW")]
+    [InlineData("PRODUCTS.PRODUCTS_STOCK_WITH_SIZES_ON_MULTIPLE_STORES.VIEW")]
     [InlineData("SALE_CREATE")]
     [InlineData("INVOICE.NEW_SALE.ADD")]
     public void Selling_adding_products_and_looking_up_prices_stay_open_to_others(string permissionCode) =>
         Assert.False(OwnerOnlyPermissions.Contains(permissionCode));
+
+    [Theory]
+    [InlineData(RoleCodes.StoreManager)]
+    [InlineData(RoleCodes.CashierSalesman)]
+    public void Managers_and_cashiers_start_with_the_view_of_the_stock_of_all_stores(string roleCode) =>
+        Assert.Contains("PRODUCTS.PRODUCTS_STOCK_WITH_SIZES_ON_MULTIPLE_STORES.VIEW", DefaultRolePermissionTemplates.PermissionCodesForRole(roleCode));
 
     [Fact]
     public void No_suggested_role_but_the_owner_gets_an_owner_only_permission()

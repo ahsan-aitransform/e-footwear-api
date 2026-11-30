@@ -65,6 +65,7 @@ public static class DefaultRolePermissionTemplates
         codes.AddRange(CodesOf("INVOICE", "VIEW_INVOICES", [PermissionActionCodes.View, PermissionActionCodes.Print]));
         codes.AddRange(CodesOf("PRODUCTS", "PRICE_CHECK"));
         codes.AddRange(CodesOf("PRODUCTS", "VIEW_PRODUCTS", [PermissionActionCodes.View]));
+        codes.AddRange(CodesOf("PRODUCTS", "PRODUCTS_STOCK_WITH_SIZES_ON_MULTIPLE_STORES", [PermissionActionCodes.View]));
         codes.AddRange(CodesOf("CUSTOMERS", "VIEW_CUSTOMERS", [PermissionActionCodes.View]));
         codes.AddRange(CodesOf("CUSTOMERS", "NEW_CUSTOMER", [PermissionActionCodes.View, PermissionActionCodes.Add]));
         codes.AddRange(CodesOf("INVENTORY", "SHOPPING_BAGS"));
