@@ -10,6 +10,17 @@ namespace EFootwear.DAL.Common;
 /// </summary>
 public static class BarcodeMatching
 {
+    /// <summary>True when the text is the barcode of one size (capital letters ignored), so it is not read as a product code.</summary>
+    public static async Task<bool> IsBarcodeAsync(
+        ApplicationDatabaseContext databaseContext, Guid companyId, string typedBarcode, CancellationToken cancellationToken)
+    {
+        var variants = databaseContext.ProductVariants.AsNoTracking().Where(variant => variant.CompanyId == companyId && !variant.IsDeleted);
+        if (await variants.AnyAsync(variant => variant.Barcode == typedBarcode, cancellationToken)) return true;
+
+        var lowerBarcode = typedBarcode.ToLowerInvariant();
+        return await variants.Where(variant => variant.Barcode.ToLower() == lowerBarcode).Take(2).CountAsync(cancellationToken) == 1;
+    }
+
     /// <summary>
     /// The stored barcode that the typed barcode or product code means (a product code only when the product has exactly one size). When no single
     /// size matches, the text comes back unchanged and is then not found.

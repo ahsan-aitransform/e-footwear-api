@@ -156,6 +156,8 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
+        // A barcode wins over a product code: text that is a size's barcode lists nothing.
+        if (await BarcodeMatching.IsBarcodeAsync(databaseContext, companyId, productCode, cancellationToken)) return [];
         var lowerCode = productCode.ToLowerInvariant();
         var rows = await (from variant in databaseContext.ProductVariants.AsNoTracking()
                           join product in databaseContext.Products.AsNoTracking()

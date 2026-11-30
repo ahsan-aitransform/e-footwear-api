@@ -44,5 +44,8 @@ public class ProductCodeSearchApiTests(ApiTestEnvironment environment)
         var found = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(PriceCheck(firstCode)));
 
         Assert.Equal("Second", found.GetProperty("productName").GetString());
+        // So the screens list no sizes for it and look it up as the barcode it is.
+        var sizes = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync($"{ProductsUrl}/{ApiRoutes.Products.SizesByCode}?code={firstCode.ToLowerInvariant()}"));
+        Assert.Empty(sizes.EnumerateArray());
     }
 }
