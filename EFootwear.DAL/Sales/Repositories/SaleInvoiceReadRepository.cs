@@ -41,7 +41,9 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
                    i.original_invoice_id as "OriginalInvoiceId", original.invoice_no as "OriginalInvoiceNumber",
                    i.related_invoice_id as "RelatedInvoiceId", related.invoice_no as "RelatedInvoiceNumber",
                    x.replaces_invoice_id as "ReplacesInvoiceId", replaced.invoice_no as "ReplacesInvoiceNumber",
-                   i.row_ver as "RowVersion"
+                   i.row_ver as "RowVersion",
+                   coalesce((select -bags.quantity from inv.shopping_bag_movements bags
+                              where bags.company_id = i.company_id and bags.invoice_id = i.id and bags.movement_type = 'SALE'), 0) as "ShoppingBagCount"
               from sales.invoices i
               join core.stores s on s.company_id = i.company_id and s.id = i.store_id
               left join contacts.customers customer on customer.company_id = i.company_id and customer.id = i.customer_id
@@ -100,7 +102,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
             header.SalesmanStaffId, header.SalesmanName, header.PosTerminalLabel, header.Description, header.GrossAmount, header.DiscountAmount,
             header.TaxAmount, header.NetAmount, header.PaidAmount, header.CashReturnedAmount, header.OutstandingAmount, header.StatusCode,
             header.VoidReason, header.VoidedAt, header.VoidedByName, header.CreatedByName, header.OriginalInvoiceId, header.OriginalInvoiceNumber,
-            header.RelatedInvoiceId, header.RelatedInvoiceNumber, header.ReplacesInvoiceId, header.ReplacesInvoiceNumber, header.RowVersion, lines, payments);
+            header.RelatedInvoiceId, header.RelatedInvoiceNumber, header.ReplacesInvoiceId, header.ReplacesInvoiceNumber, header.RowVersion, lines, payments, header.ShoppingBagCount);
     }
 
     // ------------------------------------------------------------------ list of invoices
@@ -483,6 +485,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         public Guid? ReplacesInvoiceId { get; set; }
         public long? ReplacesInvoiceNumber { get; set; }
         public long RowVersion { get; set; }
+        public int ShoppingBagCount { get; set; }
     }
 
     private sealed class InvoiceLineRow

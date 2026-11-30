@@ -41,4 +41,5 @@ public sealed record SaleInvoiceResponse(
     long? ReplacesInvoiceNumber,
     long RowVersion,
     IReadOnlyList<SaleInvoiceLineResponse> Lines,
-    IReadOnlyList<SaleInvoicePaymentResponse> Payments);
+    IReadOnlyList<SaleInvoicePaymentResponse> Payments,
+    int ShoppingBagCount);

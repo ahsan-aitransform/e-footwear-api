@@ -57,7 +57,7 @@ public static class DefaultRolePermissionTemplates
         return Distinct(codes);
     }
 
-    // Cashier / salesman: sells at the counter and looks up products and customers.
+    // Cashier / salesman: sells at the counter, looks up products and customers, and keeps the shopping bag stock of the store.
     private static IReadOnlyList<string> BuildCashierSalesmanTemplate()
     {
         var codes = new List<string>();
@@ -67,6 +67,7 @@ public static class DefaultRolePermissionTemplates
         codes.AddRange(CodesOf("PRODUCTS", "VIEW_PRODUCTS", [PermissionActionCodes.View]));
         codes.AddRange(CodesOf("CUSTOMERS", "VIEW_CUSTOMERS", [PermissionActionCodes.View]));
         codes.AddRange(CodesOf("CUSTOMERS", "NEW_CUSTOMER", [PermissionActionCodes.View, PermissionActionCodes.Add]));
+        codes.AddRange(CodesOf("INVENTORY", "SHOPPING_BAGS"));
         codes.AddRange(CodesOf("USER_ACCOUNT", "CHANGE_PASSWORD"));
         codes.Add("SALE_CREATE");
         return Distinct(codes);

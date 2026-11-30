@@ -4,6 +4,7 @@ using EFootwear.BLL.Sales.Abstractions;
 using EFootwear.BLL.Sales.Contracts;
 using EFootwear.DAL.Persistence;
 using EFootwear.Domain.Common;
+using EFootwear.Domain.Inventory;
 using EFootwear.Domain.Security.Permissions;
 using EFootwear.Domain.Sales;
 using Microsoft.EntityFrameworkCore;
@@ -29,13 +30,23 @@ public sealed class SaleInvoicePostingRepository(DatabaseSession databaseSession
         var priceChangePermission = PermissionCodes.Invoice.NewSale.ChangeSellingPrice;
         var discountPermission = PermissionCodes.Invoice.NewSale.GiveDiscount;
 
-        return await RunAsync(async () => await databaseContext.Database.SqlQuery<Guid>($"""
+        var invoiceId = await RunAsync(async () => await databaseContext.Database.SqlQuery<Guid>($"""
             select sales.post_sale_invoice({companyId}, {request.StoreId}, {request.SaleDate}, {request.ClientTransactionId},
                                            {request.CustomerId}, {request.SalesmanStaffId}, {request.WalkInCustomerName}, {request.WalkInCustomerMobile},
                                            {request.PosTerminalDeviceId}, {request.Description}, cast({linesJson} as jsonb), cast({paymentsJson} as jsonb),
                                            {request.CashReturnedAmount}, {priceChangePermission}, {discountPermission}, {replacedInvoiceId}, {replaceReason},
                                            {false}) as "Value"
             """).SingleAsync(cancellationToken));
+        // The bags leave the store in the same transaction, so a sale is never saved without them (migration 1508; a retried sale takes none).
+        if (request.ShoppingBagCount > 0)
+        {
+            var movementType = ShoppingBagMovementTypeCodes.Sale;
+            var takenQuantity = -request.ShoppingBagCount;
+            await databaseContext.Database.SqlQuery<int>($"""
+                select inv.post_shopping_bag_move({companyId}, {request.StoreId}, {movementType}, {takenQuantity}, {invoiceId}) as "Value"
+                """).SingleAsync(cancellationToken);
+        }
+        return invoiceId;
     }
 
     public async Task<Guid> PostReturnAsync(CreateSaleReturnRequest request, CancellationToken cancellationToken)

@@ -192,7 +192,9 @@ internal static class PermissionCatalogDefinitions
             .Screen("STOCK_TRANSFER_RECEIVING", "Receive Stock Transfer", PermissionActionSets.Entry)
             .Screen("TRANSFER_DISCREPANCIES", "Transfer Discrepancies",
                     [PermissionActionCodes.View, PermissionActionCodes.Edit, PermissionActionCodes.Approve, PermissionActionCodes.Print, PermissionActionCodes.Export])
-            .Screen("STOCK_EXCEPTIONS", "Stock Exceptions", PermissionActionSets.Approval);
+            .Screen("STOCK_EXCEPTIONS", "Stock Exceptions", PermissionActionSets.Approval)
+            // The free bags handed out with a sale: Add puts bags into a store's stock, Edit takes them out again.
+            .Screen("SHOPPING_BAGS", "Shopping Bags", [PermissionActionCodes.View, PermissionActionCodes.Add, PermissionActionCodes.Edit]);
 
         builder.Module("VENDORS", "Vendors")
             .Screen("NEW_VENDOR", "New Vendor", PermissionActionSets.Entry)

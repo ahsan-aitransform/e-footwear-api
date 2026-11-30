@@ -1224,6 +1224,13 @@ public static class PermissionCodes
             public const string View = "INVENTORY.STOCK_EXCEPTIONS.VIEW";
             public const string Approve = "INVENTORY.STOCK_EXCEPTIONS.APPROVE";
         }
+        /// <summary>Shopping Bags</summary>
+        public static class ShoppingBags
+        {
+            public const string View = "INVENTORY.SHOPPING_BAGS.VIEW";
+            public const string Add = "INVENTORY.SHOPPING_BAGS.ADD";
+            public const string Edit = "INVENTORY.SHOPPING_BAGS.EDIT";
+        }
     }
     /// <summary>Vendors</summary>
     public static class Vendors

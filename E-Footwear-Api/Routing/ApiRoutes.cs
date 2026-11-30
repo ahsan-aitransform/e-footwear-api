@@ -548,6 +548,11 @@ public static class ApiRoutes
         public const string StockTransferSummaryReport = "reports/stock-transfer-summary";
         public const string StockAuditReport = "reports/stock-audits";
         public const string ProductClaimReport = "reports/product-claims";
+
+        public const string ShoppingBagStock = "shopping-bags/stock";
+        public const string ShoppingBagMovements = "shopping-bags/movements";
+        public const string ShoppingBagAdditions = "shopping-bags/additions";
+        public const string ShoppingBagRemovals = "shopping-bags/removals";
     }
 
     // <api-routes:end> (add one nested class per new controller above this line)

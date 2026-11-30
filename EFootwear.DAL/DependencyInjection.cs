@@ -229,6 +229,8 @@ public static class DependencyInjection
         services.AddScoped<ProductClaimService>();
         services.AddScoped<StockTransferService>();
         services.AddScoped<InventoryReportService>();
+        services.AddScoped<IShoppingBagRepository, ShoppingBagRepository>();
+        services.AddScoped<ShoppingBagService>();
         // <module-registrations:inventory:end>
 
         // --- Sales ---

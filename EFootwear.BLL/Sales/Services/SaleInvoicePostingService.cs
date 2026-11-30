@@ -4,6 +4,7 @@ using EFootwear.BLL.Customers.Services;
 using EFootwear.BLL.Sales.Abstractions;
 using EFootwear.BLL.Sales.Contracts;
 using EFootwear.Domain.Common;
+using EFootwear.Domain.Inventory;
 using EFootwear.Domain.Sales;
 using Microsoft.Extensions.Logging;
 
@@ -135,6 +136,7 @@ public sealed class SaleInvoicePostingService(
         SaleRequestValidator.EnsureSaleHeaderIsWellFormed(request.ClientTransactionId, request.SaleDate, request.Description,
             request.WalkInCustomerName, request.WalkInCustomerMobile);
         SaleRequestValidator.EnsureSaleLinesAreWellFormed(request.Lines);
+        ShoppingBagRules.EnsureSaleCountIsValid(request.ShoppingBagCount);
         SaleRequestValidator.EnsurePaymentsAreWellFormed(request.Payments, request.CashReturnedAmount, await EnabledPaymentMethodCodesAsync(cancellationToken));
         return request with
         {

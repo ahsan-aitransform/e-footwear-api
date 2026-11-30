@@ -3,6 +3,7 @@ using EFootwear.BLL.Catalogue.Contracts;
 using EFootwear.BLL.Catalogue.Services;
 using EFootwear.BLL.Common;
 using EFootwear.BLL.Core.Services;
+using EFootwear.BLL.Inventory.Abstractions;
 using EFootwear.BLL.Sales.Abstractions;
 using EFootwear.BLL.Sales.Contracts;
 using EFootwear.Domain.Common;
@@ -17,6 +18,7 @@ namespace EFootwear.BLL.Sales.Services;
 /// </summary>
 public sealed class SaleEntryService(
     ISaleInvoiceReadRepository readRepository,
+    IShoppingBagRepository shoppingBagRepository,
     SalePrintContextService printContextService,
     CompanySettingsService companySettingsService,
     ProductImageService productImageService,
@@ -37,7 +39,8 @@ public sealed class SaleEntryService(
             storeId, counters.StoreName, date, counters.NextInvoiceNumber, counters.NextDailyBillNumber, counters.NextReturnInvoiceNumber,
             counters.TodaySaleAmount, counters.RoundingModeCode, promotionPolicy.MaximumManualDiscountPercentage, paymentMethods,
             await printContextService.BuildBusinessHeaderAsync(storeId, counters.StoreName, cancellationToken),
-            await printContextService.BuildPrintDefaultsAsync(storeId, cancellationToken));
+            await printContextService.BuildPrintDefaultsAsync(storeId, cancellationToken),
+            await shoppingBagRepository.GetQuantityOnHandAsync(storeId, cancellationToken));
     }
 
     public async Task<SaleItemResponse> FindItemByBarcodeAsync(Guid storeId, string? barcode, CancellationToken cancellationToken)
