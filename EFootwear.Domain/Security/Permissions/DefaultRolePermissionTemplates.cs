@@ -31,7 +31,7 @@ public static class DefaultRolePermissionTemplates
             [RoleCodes.Accountant] = BuildAccountantTemplate(),
         };
 
-    // Store manager: runs one store. Everything operational, except delete. Prices and discounts are the owner's (OwnerOnlyPermissions).
+    // Store manager: runs one store. Everything operational, except delete. Prices, discounts and exports are the owner's (OwnerOnlyPermissions).
     private static IReadOnlyList<string> BuildStoreManagerTemplate()
     {
         var codes = new List<string>();
@@ -81,17 +81,17 @@ public static class DefaultRolePermissionTemplates
         codes.AddRange(CodesOf("VOUCHER", screenCode: null, [PermissionActionCodes.Delete, PermissionActionCodes.Approve], invertActions: true));
         codes.AddRange(CodesOf("REPORTS"));
         codes.AddRange(CodesOf("EXPENSES", screenCode: null, [PermissionActionCodes.Delete], invertActions: true));
-        var readAndPrint = new[] { PermissionActionCodes.View, PermissionActionCodes.Print, PermissionActionCodes.Export };
+        var readAndPrint = new[] { PermissionActionCodes.View, PermissionActionCodes.Print };
         codes.AddRange(CodesOf("CUSTOMERS", "VIEW_CUSTOMERS", readAndPrint));
         codes.AddRange(CodesOf("CUSTOMERS", "CUSTOMER_ACCOUNT_DETAIL", readAndPrint));
         codes.AddRange(CodesOf("VENDORS", "VIEW_VENDORS", readAndPrint));
         codes.AddRange(CodesOf("VENDORS", "VENDOR_ACCOUNT_DETAIL", readAndPrint));
         codes.AddRange(CodesOf("HUMAN_RESOURCES", "VIEW_STAFF", readAndPrint));
         codes.AddRange(CodesOf("HUMAN_RESOURCES", "STAFF_ACCOUNT_DETAIL", readAndPrint));
-        codes.AddRange(CodesOf("INVOICE", "VIEW_INVOICES", [PermissionActionCodes.View, PermissionActionCodes.Print, PermissionActionCodes.Export]));
-        codes.AddRange(CodesOf("HUMAN_RESOURCES", "SALARY_PAYMENTS", [PermissionActionCodes.View, PermissionActionCodes.Print, PermissionActionCodes.Export]));
+        codes.AddRange(CodesOf("INVOICE", "VIEW_INVOICES", readAndPrint));
+        codes.AddRange(CodesOf("HUMAN_RESOURCES", "SALARY_PAYMENTS", readAndPrint));
         foreach (var glScreenCode in new[] { "GL_ACCOUNTS", "NEW_SECOND_LEVEL", "VIEW_SECOND_LEVEL", "OPENING_BALANCE" })
-            codes.AddRange(CodesOf("SETTINGS", glScreenCode, [PermissionActionCodes.View, PermissionActionCodes.Add, PermissionActionCodes.Edit, PermissionActionCodes.Print, PermissionActionCodes.Export]));
+            codes.AddRange(CodesOf("SETTINGS", glScreenCode, [PermissionActionCodes.View, PermissionActionCodes.Add, PermissionActionCodes.Edit, PermissionActionCodes.Print]));
         codes.AddRange(CodesOf("USER_ACCOUNT", "CHANGE_PASSWORD"));
         codes.AddRange(["VOUCHER_POST", "EXPENSE_RECORD", "REPORT_VIEW", "REPORT_ACCOUNTS", "PURCHASE_PAY", "OPENING_BALANCE", "COMMISSION_VIEW"]);
         return Distinct(codes);
