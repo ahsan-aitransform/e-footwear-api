@@ -61,8 +61,10 @@ public class AccountReportApiTests(ApiTestEnvironment environment)
         Assert.Equal("November payment", rows[0].GetProperty("description").GetString());
 
         // the same by account number, without narrations, and one row per page: totals stay those of the whole range
-        var byCode = await GetAsync(scenario.OwnerClient,
-            $"{ApiRoutes.AccountReports.Ledger}?accountCode=CASH-S1&fromDate=2026-11-01&toDate=2026-11-30&includeDescriptions=false&pageSize=1&pageNumber=2&storeId={scenario.FirstStoreId}");
+        var byCodeUrl = $"{ApiRoutes.AccountReports.Ledger}?accountCode=CASH-S1&fromDate=2026-11-01&toDate=2026-11-30&includeDescriptions=false&pageSize=1&storeId={scenario.FirstStoreId}";
+        var firstByCode = await GetAsync(scenario.OwnerClient, byCodeUrl);
+        var byCode = await GetAsync(scenario.OwnerClient, $"{byCodeUrl}&cursor={firstByCode.GetProperty("lines").GetProperty("nextCursor").GetString()}");
+        Assert.Equal(JsonValueKind.Null, byCode.GetProperty("lines").GetProperty("nextCursor").ValueKind);
         var pageRows = byCode.GetProperty("lines").GetProperty("items").EnumerateArray().ToList();
         Assert.Single(pageRows);
         Assert.Equal(JsonValueKind.Null, pageRows[0].GetProperty("description").ValueKind);

@@ -113,28 +113,25 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
               from rpt.account_ledger({companyId}, {account.AccountId}, {fromDate}, {toDate}, {storeId}) t
             """).SingleAsync(cancellationToken);
 
-        var skippedLineCount = pageRequest.SkippedItemCount;
-        var pageSize = pageRequest.PageSize;
-        var rows = await databaseContext.Database.SqlQuery<LedgerRow>($"""
+        var ledgerRows = databaseContext.Database.SqlQuery<LedgerRow>($"""
             select t.out_entry_date as "EntryDate", t.out_entry_id as "EntryId", t.out_source_type as "SourceTypeCode",
                    t.out_description as "Description", t.out_contact_kind as "ContactKindCode", t.out_contact_id as "ContactId", t.out_debit as "DebitAmount",
-                   t.out_credit as "CreditAmount", t.out_running as "RunningBalance"
+                   t.out_credit as "CreditAmount", t.out_running as "RunningBalance", t.line_order as "LineOrder"
               from rpt.account_ledger({companyId}, {account.AccountId}, {fromDate}, {toDate}, {storeId})
                    with ordinality as t(out_entry_date, out_entry_id, out_source_type, out_description, out_contact_kind, out_contact_id,
                                         out_debit, out_credit, out_running, line_order)
-             order by t.line_order
-             offset {skippedLineCount} limit {pageSize}
-            """).ToListAsync(cancellationToken);
+            """);
 
         var closingBalance = openingBalance + totals.TotalDebitAmount - totals.TotalCreditAmount;
-        var lines = new PagedResult<AccountLedgerRowResponse>(
-            rows.Select(row => new AccountLedgerRowResponse(
+        var lines = await ledgerRows.ToCursorPageAsync(
+            new CursorOrder<LedgerRow>().Ascending(row => row.LineOrder), pageRequest, totals.LineCount,
+            row => new AccountLedgerRowResponse(
                 row.EntryDate, row.EntryId, row.SourceTypeCode, includeDescriptions ? row.Description : null, row.ContactKindCode,
                 row.ContactKindCode == ContactKindCodes.Customer ? row.ContactId : null,
                 row.ContactKindCode == ContactKindCodes.Vendor ? row.ContactId : null,
                 row.ContactKindCode == ContactKindCodes.Staff ? row.ContactId : null,
-                row.DebitAmount, row.CreditAmount, Math.Abs(row.RunningBalance), BalanceSideCodes.SideOf(row.RunningBalance))).ToList(),
-            pageRequest.PageNumber, pageRequest.PageSize, totals.LineCount);
+                row.DebitAmount, row.CreditAmount, Math.Abs(row.RunningBalance), BalanceSideCodes.SideOf(row.RunningBalance)),
+            cancellationToken);
         return new AccountLedgerResponse(
             account, fromDate, toDate, storeId,
             Math.Abs(openingBalance), BalanceSideCodes.SideOf(openingBalance),
@@ -256,7 +253,7 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
               from journal {typeFilter}
             """, selectionParameters).SingleAsync(cancellationToken);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<JournalRow>($$"""
+        var journalRows = databaseContext.Database.SqlQueryRaw<JournalRow>($$"""
             {{GeneralJournalSelection}}
             select journal.out_entry_id as "EntryId", journal.out_entry_date as "EntryDate", journal.out_line_no as "LineNumber",
                    journal.store_id as "StoreId", journal.store_name as "StoreName", journal.out_account_code as "AccountCode",
@@ -264,15 +261,15 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
                    journal.voucher_no as "VoucherNumber", journal.out_description as "Description",
                    journal.out_debit as "DebitAmount", journal.out_credit as "CreditAmount"
               from journal {{typeFilter}}
-             order by journal.out_entry_date, journal.out_entry_id, journal.out_line_no
-             offset {5} limit {6}
-            """, [.. selectionParameters, pageRequest.SkippedItemCount, pageRequest.PageSize]).ToListAsync(cancellationToken);
+            """, selectionParameters);
 
-        var lines = new PagedResult<GeneralJournalRowResponse>(
-            rows.Select(row => new GeneralJournalRowResponse(
+        var lines = await journalRows.ToCursorPageAsync(
+            new CursorOrder<JournalRow>().Ascending(row => row.EntryDate).Ascending(row => row.EntryId).Ascending(row => row.LineNumber),
+            pageRequest, totals.LineCount,
+            row => new GeneralJournalRowResponse(
                 row.EntryId, row.EntryDate, row.LineNumber, row.StoreId, row.StoreName, row.AccountCode, row.AccountTitle, row.ContactName,
-                row.TypeCode, row.VoucherNumber, row.Description, row.DebitAmount, row.CreditAmount)).ToList(),
-            pageRequest.PageNumber, pageRequest.PageSize, totals.LineCount);
+                row.TypeCode, row.VoucherNumber, row.Description, row.DebitAmount, row.CreditAmount),
+            cancellationToken);
         return new GeneralJournalResponse(fromDate, toDate, storeId, typeCode, totals.TotalDebitAmount, totals.TotalCreditAmount, lines);
     }
 
@@ -306,6 +303,7 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
 
     private sealed class LedgerRow
     {
+        public long LineOrder { get; set; }
         public DateOnly EntryDate { get; set; }
         public Guid EntryId { get; set; }
         public string SourceTypeCode { get; set; } = "";

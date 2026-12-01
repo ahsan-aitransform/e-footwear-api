@@ -79,7 +79,7 @@ public class SalePostingApiTests(ApiTestEnvironment environment)
         await PostSaleAsync(scenario.OwnerClient, SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 1, 1_000)], [CashPayment(cashAccountId, 1_000)]));
 
         var history = await OwnerCompanyScenario.ReadJsonAsync(
-            await scenario.OwnerClient.GetAsync($"{NewSaleUrl}/customers/{customerId}/purchases?pageNumber=1&pageSize=10"));
+            await scenario.OwnerClient.GetAsync($"{NewSaleUrl}/customers/{customerId}/purchases?pageSize=10"));
 
         Assert.Equal(2, history.GetProperty("totalCount").GetInt32());
         var invoices = history.GetProperty("items").EnumerateArray().ToArray();
@@ -91,7 +91,7 @@ public class SalePostingApiTests(ApiTestEnvironment environment)
 
         // View Customers asks through its own address and gets the same history.
         var fromCustomers = await OwnerCompanyScenario.ReadJsonAsync(
-            await scenario.OwnerClient.GetAsync($"{ContactTestHelpers.CustomersUrl}/{customerId}/purchases?pageNumber=1&pageSize=10"));
+            await scenario.OwnerClient.GetAsync($"{ContactTestHelpers.CustomersUrl}/{customerId}/purchases?pageSize=10"));
         Assert.Equal(history.GetRawText(), fromCustomers.GetRawText());
     }
 

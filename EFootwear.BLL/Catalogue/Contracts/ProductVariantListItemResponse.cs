@@ -6,6 +6,7 @@ namespace EFootwear.BLL.Catalogue.Contracts;
 /// (promo.effective_prices) for the selected store; NetPrice = SalePrice - DiscountAmount; MarginPercent is on the net price (docx 4.2) and
 /// MarkupPercent on the purchase price (docx 4.10 calls it Profit %): two different figures, labelled separately on the screens.
 /// Both are null for everyone but the company owner. PurchasePrice is null for a cashier.
+/// Status is Inactive when the product or the size is inactive. A size keeps its own status while its product is inactive.
 /// </summary>
 public sealed record ProductVariantListItemResponse(
     Guid ProductId,

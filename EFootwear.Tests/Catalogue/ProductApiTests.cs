@@ -207,7 +207,10 @@ public class ProductApiTests(ApiTestEnvironment environment)
 
         var blocked = await scenario.OwnerClient.PutAsJsonAsync(ProductUrl(productId), UpdateBody(lookups, product, "Sandal", [ExistingVariant(variants.Single(variant => variant.SizeCode == "27"))]));
         TestScenarioBuilder.AssertStatus(HttpStatusCode.Conflict, blocked);
-        Assert.Equal("RECORD_IN_USE", (await TestScenarioBuilder.ReadProblemAsync(blocked)).GetProperty("errorCode").GetString());
+        var blockedProblem = await TestScenarioBuilder.ReadProblemAsync(blocked);
+        Assert.Equal("RECORD_IN_USE", blockedProblem.GetProperty("errorCode").GetString());
+        Assert.Equal($"Size 28 of product {product.GetProperty("code").GetString()} cannot be removed because it is used in stock records. Set this size to Inactive instead.",
+            blockedProblem.GetProperty("detail").GetString());
 
         var allowed = await scenario.OwnerClient.PutAsJsonAsync(ProductUrl(productId), UpdateBody(lookups, product, "Sandal", [ExistingVariant(variants.Single(variant => variant.SizeCode == "28"))]));
         TestScenarioBuilder.AssertStatus(HttpStatusCode.NoContent, allowed);
@@ -223,7 +226,10 @@ public class ProductApiTests(ApiTestEnvironment environment)
         await SeedStockAsync(environment, scenario.CompanyId, scenario.FirstStoreId,
             ReadVariants(await GetProductAsync(scenario.OwnerClient, used.GetProperty("productId").GetGuid())).Single().VariantId, 3);
 
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.Conflict, await scenario.OwnerClient.DeleteAsync(ProductUrl(used.GetProperty("productId").GetGuid())));
+        var refused = await scenario.OwnerClient.DeleteAsync(ProductUrl(used.GetProperty("productId").GetGuid()));
+        TestScenarioBuilder.AssertStatus(HttpStatusCode.Conflict, refused);
+        Assert.Equal($"Product {used.GetProperty("code").GetString()} \"Used\" cannot be deleted because it is used in stock records. Set it to Inactive instead.",
+            (await TestScenarioBuilder.ReadProblemAsync(refused)).GetProperty("detail").GetString());
         TestScenarioBuilder.AssertStatus(HttpStatusCode.NoContent, await scenario.OwnerClient.DeleteAsync(ProductUrl(unused.GetProperty("productId").GetGuid())));
         TestScenarioBuilder.AssertStatus(HttpStatusCode.NotFound, await scenario.OwnerClient.GetAsync(ProductUrl(unused.GetProperty("productId").GetGuid())));
         TestScenarioBuilder.AssertStatus(HttpStatusCode.Created, await scenario.OwnerClient.PostAsJsonAsync(ProductsUrl, ProductBody(lookups, "Again", [Variant("27", 1, 2, barcode: "REUSE-1")])));
@@ -278,6 +284,23 @@ public class ProductApiTests(ApiTestEnvironment environment)
         Assert.Equal(1, (await ListVariantsAsync(scenario.OwnerClient, $"brandId={other}")).GetProperty("totalCount").GetInt32());
         Assert.Equal(3, (await ListVariantsAsync(scenario.OwnerClient)).GetProperty("totalCount").GetInt32());
         Assert.Equal(2, (await ListVariantsAsync(scenario.OwnerClient, "onlyActive=true")).GetProperty("totalCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task A_size_is_listed_as_inactive_when_the_product_or_the_size_is_inactive()
+    {
+        var (scenario, lookups) = await NewCompanyAsync();
+        await CreateProductAsync(scenario.OwnerClient, lookups, "Sold", Variant("40", 1, 2));
+        await scenario.OwnerClient.PostAsJsonAsync(ProductsUrl, ProductBody(lookups, "Retired", [Variant("40", 1, 2), Variant("41", 1, 2)], status: "INACTIVE"));
+
+        var rows = (await ListVariantsAsync(scenario.OwnerClient, "sort=status")).GetProperty("items").EnumerateArray().ToList();
+
+        Assert.Equal(["ACTIVE", "INACTIVE", "INACTIVE"], rows.Select(row => row.GetProperty("status").GetString()!).ToArray());
+        Assert.Equal(["Sold", "Retired", "Retired"], rows.Select(row => row.GetProperty("productName").GetString()!).ToArray());
+        // the sizes themselves were not changed, so they come back as they were when the product is made active again
+        var retiredId = rows[1].GetProperty("productId").GetGuid();
+        var retired = await GetProductAsync(scenario.OwnerClient, retiredId);
+        Assert.All(retired.GetProperty("variants").EnumerateArray(), variant => Assert.Equal("ACTIVE", variant.GetProperty("status").GetString()));
     }
 
     [Fact]

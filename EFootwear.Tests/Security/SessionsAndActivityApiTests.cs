@@ -64,7 +64,6 @@ public class SessionsAndActivityApiTests(ApiTestEnvironment environment)
         var page = await SecurityTestCompany.ReadAsync(await company.OwnerClient.GetAsync(
             SecurityTestCompany.UsersUrl("activity?entryKind=BUSINESS_CHANGE&pageSize=100&search=sec.users")));
 
-        Assert.Equal(1, page.GetProperty("page").GetInt32());
         Assert.True(page.GetProperty("totalCount").GetInt64() >= 2);
         var update = page.GetProperty("items").EnumerateArray().First(entry =>
             entry.GetProperty("action").GetString() == "UPDATE" && entry.GetProperty("entityId").GetString() == cashier.UserId.ToString());
@@ -102,18 +101,21 @@ public class SessionsAndActivityApiTests(ApiTestEnvironment environment)
         var company = await SecurityTestCompany.CreateAsync(environment);
         for (var index = 0; index < 3; index++) await company.CreateUserAsync(RoleCodes.CashierSalesman);
 
-        var firstPage = await SecurityTestCompany.ReadAsync(await company.OwnerClient.GetAsync(SecurityTestCompany.UsersUrl("activity?page=1&pageSize=2")));
-        var secondPage = await SecurityTestCompany.ReadAsync(await company.OwnerClient.GetAsync(SecurityTestCompany.UsersUrl("activity?page=2&pageSize=2")));
+        var firstPage = await SecurityTestCompany.ReadAsync(await company.OwnerClient.GetAsync(SecurityTestCompany.UsersUrl("activity?pageSize=2")));
+        var firstCursor = firstPage.GetProperty("nextCursor").GetString();
+        var secondPage = await SecurityTestCompany.ReadAsync(await company.OwnerClient.GetAsync(SecurityTestCompany.UsersUrl($"activity?pageSize=2&cursor={firstCursor}")));
         Assert.Equal(2, firstPage.GetProperty("items").GetArrayLength());
-        Assert.Equal(2, secondPage.GetProperty("page").GetInt32());
+        Assert.NotEmpty(secondPage.GetProperty("items").EnumerateArray());
         var firstIds = firstPage.GetProperty("items").EnumerateArray().Select(entry => entry.GetProperty("entryId").GetGuid()).ToHashSet();
         Assert.All(secondPage.GetProperty("items").EnumerateArray(), entry => Assert.DoesNotContain(entry.GetProperty("entryId").GetGuid(), firstIds));
 
         // the names the frontend sends
+        const string longNamesQuery = "activity?pageSize=2&sortField=occurredAt&sortDirection=Ascending&searchText=sec.users";
+        var longNamesFirst = await SecurityTestCompany.ReadAsync(await company.OwnerClient.GetAsync(SecurityTestCompany.UsersUrl(longNamesQuery)));
         var longNames = await SecurityTestCompany.ReadAsync(await company.OwnerClient.GetAsync(
-            SecurityTestCompany.UsersUrl("activity?pageNumber=2&pageSize=2&sortField=occurredAt&sortDirection=Ascending&searchText=sec.users")));
-        Assert.Equal(2, longNames.GetProperty("page").GetInt32());
+            SecurityTestCompany.UsersUrl($"{longNamesQuery}&cursor={longNamesFirst.GetProperty("nextCursor").GetString()}")));
         Assert.Equal(2, longNames.GetProperty("pageSize").GetInt32());
+        Assert.NotEmpty(longNames.GetProperty("items").EnumerateArray());
         Assert.All(longNames.GetProperty("items").EnumerateArray(), entry => Assert.Equal("sec.users", entry.GetProperty("entityType").GetString()));
         var ascending = (await SecurityTestCompany.ReadAsync(await company.OwnerClient.GetAsync(
             SecurityTestCompany.UsersUrl("activity?pageSize=50&sortField=occurredAt&sortDirection=Ascending")))).GetProperty("items")
@@ -126,6 +128,11 @@ public class SessionsAndActivityApiTests(ApiTestEnvironment environment)
 
         Assert.Equal(HttpStatusCode.OK, (await company.OwnerClient.GetAsync(SecurityTestCompany.UsersUrl("activity?sort=-userFullName"))).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await company.OwnerClient.GetAsync(SecurityTestCompany.UsersUrl("activity?sort=password_hash"))).StatusCode);
+
+        // a page position that is damaged, or that belongs to another order, is refused instead of showing the wrong rows
+        Assert.Equal(HttpStatusCode.BadRequest, (await company.OwnerClient.GetAsync(SecurityTestCompany.UsersUrl("activity?cursor=not-a-cursor"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await company.OwnerClient.GetAsync(SecurityTestCompany.UsersUrl($"activity?sort=action&cursor={firstCursor}"))).StatusCode);
     }
 
     [Fact]

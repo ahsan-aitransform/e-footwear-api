@@ -3,6 +3,7 @@ using EFootwear.BLL.Commissions.Abstractions;
 using EFootwear.BLL.Commissions.Contracts;
 using EFootwear.BLL.Common;
 using EFootwear.DAL.Persistence;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Commissions.Repositories;
@@ -13,15 +14,13 @@ namespace EFootwear.DAL.Commissions.Repositories;
 /// </summary>
 public sealed class CommissionEntryRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : ICommissionEntryRepository
 {
-    private static readonly IReadOnlyDictionary<string, string> SortableColumns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["saleDate"] = "e.sale_date",
-        ["staffName"] = "p.name",
-        ["invoiceNumber"] = "i.invoice_no",
-        ["commissionAmount"] = "e.commission_amount",
-        ["baseAmount"] = "e.base_amount",
-        ["statusCode"] = "e.status",
-    };
+    private static readonly SortableFields<CommissionEntrySql.EntryRow> SortableEntryFields = new SortableFields<CommissionEntrySql.EntryRow>()
+        .Allow("saleDate", row => row.SaleDate)
+        .Allow("staffName", row => row.StaffName)
+        .Allow("invoiceNumber", row => row.InvoiceNumber)
+        .Allow("commissionAmount", row => row.CommissionAmount)
+        .Allow("baseAmount", row => row.BaseAmount)
+        .Allow("statusCode", row => row.StatusCode);
 
     public async Task<PagedResult<CommissionEntryResponse>> SearchAsync(CommissionEntrySearchRequest filter, PageRequest pageRequest, CancellationToken cancellationToken)
     {
@@ -33,16 +32,12 @@ public sealed class CommissionEntryRepository(DatabaseSession databaseSession, I
             .SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<CommissionEntryResponse>.Empty(pageRequest);
 
-        var direction = pageRequest.SortDirection == SortDirection.Descending ? "desc" : "asc";
-        var primaryOrder = pageRequest.SortField is { } sortField && SortableColumns.TryGetValue(sortField, out var column) ? $"{column} {direction}, " : "";
-        var parameters = filterParameters.Concat(new object?[] { pageRequest.PageSize, pageRequest.SkippedItemCount }).ToArray();
+        var order = SortableEntryFields.Requested(pageRequest, out _)
+            .Descending(row => row.SaleDate).Descending(row => row.InvoiceNumber).Ascending(row => row.StaffName).Ascending(row => row.Id);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<CommissionEntrySql.EntryRow>($$"""
-            select {{CommissionEntrySql.Columns}} {{CommissionEntrySql.FromAndWhere}}
-             order by {{primaryOrder}}e.sale_date desc, i.invoice_no desc, p.name, e.id
-             limit {9} offset {10}
-            """, parameters).ToListAsync(cancellationToken);
-        return new PagedResult<CommissionEntryResponse>(rows.Select(CommissionEntrySql.ToResponse).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+        return await databaseContext.Database
+            .SqlQueryRaw<CommissionEntrySql.EntryRow>($"select {CommissionEntrySql.Columns} {CommissionEntrySql.FromAndWhere}", filterParameters)
+            .ToCursorPageAsync(order, pageRequest, totalCount, CommissionEntrySql.ToResponse, cancellationToken);
     }
 
     public async Task<CommissionEntryTotalsResponse> GetTotalsAsync(CommissionEntrySearchRequest filter, CancellationToken cancellationToken)

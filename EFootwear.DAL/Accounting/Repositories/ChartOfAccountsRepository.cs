@@ -109,8 +109,7 @@ public sealed class ChartOfAccountsRepository(DatabaseSession databaseSession, I
         }
 
         var totalItemCount = await rows.LongCountAsync(cancellationToken);
-        var page = await rows.ApplySortingAndPaging(pageRequest, SortableAccountFields, row => row.Account.Code).ToListAsync(cancellationToken);
-        return new PagedResult<AccountResponse>(page.Select(ToResponse).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalItemCount);
+        return await rows.ToCursorPageAsync(SortableAccountFields.OrderFor(pageRequest, row => row.Account.Code), pageRequest, totalItemCount, ToResponse, cancellationToken);
     }
 
     public async Task<AccountResponse?> FindAccountAsync(Guid accountId, CancellationToken cancellationToken)

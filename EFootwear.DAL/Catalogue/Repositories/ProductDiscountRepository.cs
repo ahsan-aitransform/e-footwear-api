@@ -5,6 +5,7 @@ using EFootwear.BLL.Catalogue.Contracts;
 using EFootwear.BLL.Common;
 using EFootwear.DAL.Persistence;
 using EFootwear.Domain.Catalogue;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Catalogue.Repositories;
@@ -18,8 +19,6 @@ namespace EFootwear.DAL.Catalogue.Repositories;
 /// </summary>
 public sealed class ProductDiscountRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IProductDiscountRepository
 {
-    private const string NaturalSizeOrder = "case when v.size_code ~ '^[0-9]+(\\.[0-9]+)?$' then v.size_code::numeric end nulls last, v.size_code";
-
     public async Task<Guid?> FindStorePointOfSaleChannelIdAsync(CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
@@ -37,19 +36,16 @@ public sealed class ProductDiscountRepository(DatabaseSession databaseSession, I
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var parameters = new SqlParameterList();
         var (candidateSql, _) = BuildCandidateSql(request, parameters);
-        var take = parameters.Add(pageRequest.PageSize);
-        var skip = parameters.Add(pageRequest.SkippedItemCount);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<StockRangeRow>($"""
+        var rows = databaseContext.Database.SqlQueryRaw<StockRangeRow>($"""
             select count(*) over() as "TotalCount", x."ProductId", x."ProductCode", x."ProductName", x."BrandName", x."GenderName", x."SeasonName", x."LocationName",
                    x."StockQuantity", x."SalePrice", x."DiscountPercent", x."DiscountAmount"
             from ({candidateSql}) x
-            order by x."ProductName", x."ProductId"
-            limit {take} offset {skip}
-            """, parameters.ToArray()).ToListAsync(cancellationToken);
-        var items = rows.Select(row => new StockRangeDiscountRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.BrandName, row.GenderName, row.SeasonName,
-                                                                         row.LocationName, row.StockQuantity, row.SalePrice, row.DiscountPercent, row.DiscountAmount)).ToList();
-        return new PagedResult<StockRangeDiscountRowResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, rows.FirstOrDefault()?.TotalCount ?? 0);
+            """, parameters.ToArray());
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<StockRangeRow>().Ascending(row => row.ProductName).Ascending(row => row.ProductId),
+            pageRequest, row => row.TotalCount, row => new StockRangeDiscountRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.BrandName, row.GenderName, row.SeasonName,
+                                                                         row.LocationName, row.StockQuantity, row.SalePrice, row.DiscountPercent, row.DiscountAmount), cancellationToken);
     }
 
     public async Task<IReadOnlyList<Guid>> ListStockRangeCandidateProductIdsAsync(StockRangeDiscountRequest request, CancellationToken cancellationToken)

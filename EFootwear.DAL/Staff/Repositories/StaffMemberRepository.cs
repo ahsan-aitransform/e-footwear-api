@@ -37,8 +37,7 @@ public sealed class StaffMemberRepository(DatabaseSession databaseSession, ICurr
         if (pageRequest.SearchText is { } searchText) rows = rows.Where(MatchesSearchText(searchText));
 
         var totalItemCount = await rows.LongCountAsync(cancellationToken);
-        var page = await rows.ApplySortingAndPaging(pageRequest, SortableStaffFields, row => row.Staff.Id).ToListAsync(cancellationToken);
-        return new PagedResult<StaffMemberListItemResponse>(page.Select(ToListItem).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalItemCount);
+        return await rows.ToCursorPageAsync(SortableStaffFields.OrderFor(pageRequest, row => row.Staff.Id), pageRequest, totalItemCount, ToListItem, cancellationToken);
     }
 
     public async Task<IReadOnlyList<StaffMemberLookupItemResponse>> LookupAsync(string? searchText, int maximumItemCount, CancellationToken cancellationToken)

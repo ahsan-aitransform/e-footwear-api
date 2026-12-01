@@ -127,13 +127,11 @@ public sealed class BarcodeRepository(DatabaseSession databaseSession, ICurrentU
         }
 
         var total = await rows.LongCountAsync(cancellationToken);
-        var ordered = SortableHistoryFields.TryOrder(rows, pageRequest.SortField, pageRequest.SortDirection, out var requestedOrder)
-            ? requestedOrder.ThenByDescending(row => row.Id)
-            : rows.OrderByDescending(row => row.ChangedAt).ThenByDescending(row => row.Id);
-        var page = await ordered.Skip(pageRequest.SkippedItemCount).Take(pageRequest.PageSize).ToListAsync(cancellationToken);
-        var items = page.Select(row => new BarcodeHistoryEntryResponse(row.Id, row.VariantId, row.ProductName, row.SizeCode, row.OldBarcode, row.NewBarcode,
-            row.BatchId, row.Reason, row.ChangedAt, row.ChangedByName)).ToList();
-        return new PagedResult<BarcodeHistoryEntryResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, total);
+        var order = SortableHistoryFields.Requested(pageRequest, out var isSortFieldAllowed);
+        if (!isSortFieldAllowed) order.Descending(row => row.ChangedAt);
+        order.Descending(row => row.Id);
+        return await rows.ToCursorPageAsync(order, pageRequest, total, row => new BarcodeHistoryEntryResponse(row.Id, row.VariantId, row.ProductName,
+            row.SizeCode, row.OldBarcode, row.NewBarcode, row.BatchId, row.Reason, row.ChangedAt, row.ChangedByName), cancellationToken);
     }
 
     public async Task AddHistoryAsync(IReadOnlyList<BarcodeHistoryWriteData> entries, Guid changedBy, CancellationToken cancellationToken)

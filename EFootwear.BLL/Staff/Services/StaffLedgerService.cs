@@ -22,11 +22,11 @@ public sealed class StaffLedgerService(IContactLedgerRepository contactLedgerRep
 
         var normalizedPageRequest = pageRequest.Normalized();
         var data = await contactLedgerRepository.GetLedgerAsync(ContactKindCodes.Staff, query.StaffId, query.From, query.To, normalizedPageRequest, cancellationToken);
-        var lines = data.Lines.Select(line => new StaffLedgerLineResponse(line.LineId, line.ContactId, line.ContactCode, line.ContactName, line.EntryDate,
+        var lines = data.Lines.Items.Select(line => new StaffLedgerLineResponse(line.LineId, line.ContactId, line.ContactCode, line.ContactName, line.EntryDate,
                                                                         line.SourceType, line.DocumentNumber, line.Description, line.DebitAmount,
                                                                         line.CreditAmount, line.RunningBalanceAmount)).ToList();
         return new StaffLedgerResponse(query.StaffId, data.OpeningBalanceAmount,
-                                       new PagedResult<StaffLedgerLineResponse>(lines, normalizedPageRequest.PageNumber, normalizedPageRequest.PageSize, data.LineCount),
+                                       data.Lines.WithItems(lines),
                                        data.TotalDebitAmount, data.TotalCreditAmount);
     }
 }

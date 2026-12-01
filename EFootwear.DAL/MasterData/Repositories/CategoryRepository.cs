@@ -32,8 +32,7 @@ public sealed class CategoryRepository(DatabaseSession databaseSession, ICurrent
         }
 
         var totalItemCount = await rows.LongCountAsync(cancellationToken);
-        var page = await rows.ApplySortingAndPaging(pageRequest, SortableCategoryFields, row => row.Category.Id).ToListAsync(cancellationToken);
-        return new PagedResult<CategoryResponse>(page.Select(ToResponse).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalItemCount);
+        return await rows.ToCursorPageAsync(SortableCategoryFields.OrderFor(pageRequest, row => row.Category.Id), pageRequest, totalItemCount, ToResponse, cancellationToken);
     }
 
     public async Task<IReadOnlyList<MasterListOptionResponse>> ListActiveOptionsAsync(Guid? departmentId, CancellationToken cancellationToken)

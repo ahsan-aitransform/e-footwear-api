@@ -3,6 +3,7 @@ using EFootwear.BLL.Common;
 using EFootwear.BLL.Platform.Abstractions;
 using EFootwear.BLL.Platform.Contracts;
 using EFootwear.DAL.Persistence;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Platform.Repositories;
@@ -26,9 +27,7 @@ public sealed class AdministratorAuditRepository(DatabaseSession databaseSession
                and ({to}::timestamptz is null or a.occurred_at <= {to}::timestamptz)
             """).ToListAsync(cancellationToken)).Single();
 
-        var skippedItemCount = pageRequest.SkippedItemCount;
-        var pageSize = pageRequest.PageSize;
-        var rows = await databaseContext.Database.SqlQuery<AuditRow>($"""
+        var rows = databaseContext.Database.SqlQuery<AuditRow>($"""
             select a.id as "Id", administrator.username as "AdministratorUsername", a.action as "ActionCode",
                    a.company_id as "CompanyId", company.name as "CompanyName", a.detail::text as "DetailJson",
                    a.occurred_at as "OccurredAt"
@@ -39,17 +38,17 @@ public sealed class AdministratorAuditRepository(DatabaseSession databaseSession
                and ({query.ActionCode}::text is null or a.action = {query.ActionCode}::text)
                and ({from}::timestamptz is null or a.occurred_at >= {from}::timestamptz)
                and ({to}::timestamptz is null or a.occurred_at <= {to}::timestamptz)
-             order by a.occurred_at desc, a.id desc
-             offset {skippedItemCount} limit {pageSize}
-            """).ToListAsync(cancellationToken);
+            """);
 
-        var items = rows.Select(row =>
-        {
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<AuditRow>().Descending(row => row.OccurredAt).Descending(row => row.Id), pageRequest, totalCount, ToEntry, cancellationToken);
+    }
+
+    private static AdministratorAuditEntryResponse ToEntry(AuditRow row)
+    {
             using var detail = JsonDocument.Parse(row.DetailJson);
             return new AdministratorAuditEntryResponse(row.Id, row.AdministratorUsername, row.ActionCode, row.CompanyId,
                                                        row.CompanyName, detail.RootElement.Clone(), row.OccurredAt);
-        }).ToList();
-        return new PagedResult<AdministratorAuditEntryResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, totalCount);
     }
 
     private sealed class AuditRow

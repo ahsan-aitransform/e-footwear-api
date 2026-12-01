@@ -6,8 +6,8 @@ namespace E_Footwear_Api.Binding;
 
 /// <summary>
 /// The paging query string every list endpoint accepts. The frontend (lib/constants/paginationDefaults.ts) sends
-/// <c>?pageNumber=2&amp;pageSize=25&amp;sortField=name&amp;sortDirection=Descending&amp;searchText=bata</c>. The shorter spelling
-/// <c>?page=2&amp;sort=-name&amp;search=bata</c> (a leading minus in <c>sort</c> means descending) is accepted as well, and the long
+/// <c>?cursor=...&amp;pageSize=25&amp;sortField=name&amp;sortDirection=Descending&amp;searchText=bata</c>. The shorter spelling
+/// <c>?cursor=...&amp;sort=-name&amp;search=bata</c> (a leading minus in <c>sort</c> means descending) is accepted as well, and the long
 /// names win when both are present. A controller takes <c>[FromQuery] PageQuery pageQuery</c> and passes
 /// <see cref="ToPageRequest"/> to the service. The sort column is only a request: the service sorts through a
 /// <c>SortableFields</c> map, so a client can never sort by a column the endpoint did not allow.
@@ -16,11 +16,8 @@ public sealed class PageQuery
 {
     private const char DescendingPrefix = '-';
 
-    [FromQuery(Name = "pageNumber")]
-    public int? PageNumber { get; init; }
-
-    [FromQuery(Name = "page")]
-    public int? Page { get; init; }
+    [FromQuery(Name = "cursor")]
+    public string? Cursor { get; init; }
 
     [FromQuery(Name = "pageSize")]
     public int PageSize { get; init; } = PaginationDefaults.DefaultPageSize;
@@ -43,8 +40,7 @@ public sealed class PageQuery
     public PageRequest ToPageRequest()
     {
         var (sortField, direction) = ResolveSort();
-        return new PageRequest(PageNumber ?? Page ?? PaginationDefaults.FirstPageNumber, PageSize, sortField, direction,
-                               SearchText ?? Search).Normalized();
+        return new PageRequest(Cursor, PageSize, sortField, direction, SearchText ?? Search).Normalized();
     }
 
     private (string? Field, SortDirectionKind Direction) ResolveSort()

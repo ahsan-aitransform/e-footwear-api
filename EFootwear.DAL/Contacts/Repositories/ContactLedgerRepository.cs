@@ -4,6 +4,7 @@ using EFootwear.BLL.Contacts.Abstractions;
 using EFootwear.BLL.Contacts.Contracts;
 using EFootwear.DAL.Persistence;
 using EFootwear.Domain.Contacts;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Contacts.Repositories;
@@ -28,13 +29,11 @@ public sealed class ContactLedgerRepository(DatabaseSession databaseSession, ICu
         };
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
-        var skippedItemCount = pageRequest.SkippedItemCount;
-        var pageSize = pageRequest.PageSize;
         object[] filterParameters = [companyId, kindCode, (object?)contactId ?? DBNull.Value, (object?)fromDate ?? DBNull.Value, (object?)toDate ?? DBNull.Value];
 
-        // Parameters: 0 company, 1 kind, 2 contact, 3 from, 4 to, 5 offset, 6 limit. The running balance is the sum over the contact's whole
+        // Parameters: 0 company, 1 kind, 2 contact, 3 from, 4 to. The running balance is the sum over the contact's whole
         // history up to each line, so a period that starts mid-way still shows the balance the contact really had.
-        var rows = await databaseContext.Database.SqlQueryRaw<LedgerLineRow>("""
+        var ledgerRows = databaseContext.Database.SqlQueryRaw<LedgerLineRow>("""
             with lines as (
                 select jl.id as line_id, jl.__OWNER__ as contact_id, p.code as contact_code, p.name as contact_name, jl.entry_date,
                        je.source_type, coalesce(v.voucher_no, si.invoice_no, pi.invoice_no) as document_number,
@@ -55,12 +54,10 @@ public sealed class ContactLedgerRepository(DatabaseSession databaseSession, ICu
             select line_id as "LineId", contact_id as "ContactId", contact_code as "ContactCode", contact_name as "ContactName",
                    entry_date as "EntryDate", source_type as "SourceType", document_number as "DocumentNumber",
                    description as "Description", debit as "DebitAmount", credit as "CreditAmount",
-                   running_balance as "RunningBalanceAmount"
+                   running_balance as "RunningBalanceAmount", posted_at as "PostedAt", line_no as "LineNumber"
               from lines
              where (cast({3} as date) is null or entry_date >= cast({3} as date))
-             order by entry_date, posted_at, line_no, line_id
-             offset {5} limit {6}
-            """.Replace("__OWNER__", ownerColumn), [.. filterParameters, skippedItemCount, pageSize]).ToListAsync(cancellationToken);
+            """.Replace("__OWNER__", ownerColumn), filterParameters);
 
         var totals = await databaseContext.Database.SqlQueryRaw<TotalsRow>("""
             select count(*) as "LineCount", coalesce(sum(jl.debit), 0)::bigint as "TotalDebitAmount", coalesce(sum(jl.credit), 0)::bigint as "TotalCreditAmount"
@@ -81,10 +78,14 @@ public sealed class ContactLedgerRepository(DatabaseSession databaseSession, ICu
                 """.Replace("__OWNER__", ownerColumn), filterParameters).SingleAsync(cancellationToken);
         }
 
-        var lines = rows.Select(row => new ContactLedgerLine(row.LineId, row.ContactId, row.ContactCode, row.ContactName, row.EntryDate, row.SourceType,
-                                                             row.DocumentNumber, row.Description, row.DebitAmount, row.CreditAmount,
-                                                             row.RunningBalanceAmount)).ToList();
-        return new ContactLedgerData(openingBalanceAmount, lines, totals.LineCount, totals.TotalDebitAmount, totals.TotalCreditAmount);
+        var lines = await ledgerRows.ToCursorPageAsync(
+            new CursorOrder<LedgerLineRow>().Ascending(row => row.EntryDate).Ascending(row => row.PostedAt).Ascending(row => row.LineNumber)
+                                            .Ascending(row => row.LineId),
+            pageRequest, totals.LineCount,
+            row => new ContactLedgerLine(row.LineId, row.ContactId, row.ContactCode, row.ContactName, row.EntryDate, row.SourceType,
+                                         row.DocumentNumber, row.Description, row.DebitAmount, row.CreditAmount, row.RunningBalanceAmount),
+            cancellationToken);
+        return new ContactLedgerData(openingBalanceAmount, lines, totals.TotalDebitAmount, totals.TotalCreditAmount);
     }
 
     private sealed class LedgerLineRow
@@ -100,6 +101,8 @@ public sealed class ContactLedgerRepository(DatabaseSession databaseSession, ICu
         public long DebitAmount { get; set; }
         public long CreditAmount { get; set; }
         public long RunningBalanceAmount { get; set; }
+        public DateTimeOffset? PostedAt { get; set; }
+        public int LineNumber { get; set; }
     }
 
     private sealed class TotalsRow

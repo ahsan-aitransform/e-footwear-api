@@ -3,6 +3,7 @@ using EFootwear.BLL.Common;
 using EFootwear.BLL.Inventory.Abstractions;
 using EFootwear.BLL.Inventory.Contracts;
 using EFootwear.DAL.Persistence;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Inventory.Repositories;
@@ -37,9 +38,7 @@ public sealed class ShoppingBagRepository(DatabaseSession databaseSession, ICurr
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
-        var skippedCount = pageRequest.SkippedItemCount;
-        var pageSize = pageRequest.PageSize;
-        var rows = await databaseContext.Database.SqlQuery<MovementRow>($"""
+        var rows = databaseContext.Database.SqlQuery<MovementRow>($"""
             select count(*) over() as "TotalCount", m.id as "Id", m.store_id as "StoreId", s.name as "StoreName", m.movement_type as "MovementTypeCode",
                    m.quantity as "Quantity", m.balance_after as "BalanceAfter", i.invoice_no as "InvoiceNumber", m.note as "Note",
                    u.full_name as "CreatedByName", m.created_at as "CreatedAt"
@@ -48,13 +47,11 @@ public sealed class ShoppingBagRepository(DatabaseSession databaseSession, ICurr
               left join sales.invoices i on i.company_id = m.company_id and i.id = m.invoice_id
               left join sec.users u on u.company_id = m.company_id and u.id = m.created_by
              where m.company_id = {companyId} and (cast({storeId} as uuid) is null or m.store_id = cast({storeId} as uuid))
-             order by m.created_at desc, m.id desc
-             offset {skippedCount} limit {pageSize}
-            """).ToListAsync(cancellationToken);
-        if (rows.Count == 0) return PagedResult<ShoppingBagMovementResponse>.Empty(pageRequest);
-        var items = rows.Select(row => new ShoppingBagMovementResponse(row.Id, row.StoreId, row.StoreName, row.MovementTypeCode, row.Quantity,
-            row.BalanceAfter, row.InvoiceNumber, row.Note, row.CreatedByName, row.CreatedAt)).ToList();
-        return new PagedResult<ShoppingBagMovementResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, rows[0].TotalCount);
+            """);
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<MovementRow>().Descending(row => row.CreatedAt).Descending(row => row.Id),
+            pageRequest, row => row.TotalCount, row => new ShoppingBagMovementResponse(row.Id, row.StoreId, row.StoreName, row.MovementTypeCode, row.Quantity,
+            row.BalanceAfter, row.InvoiceNumber, row.Note, row.CreatedByName, row.CreatedAt), cancellationToken);
     }
 
     public async Task<int> PostMoveAsync(Guid storeId, string movementTypeCode, int signedQuantity, Guid? invoiceId, string? note, Guid? clientTransactionId,

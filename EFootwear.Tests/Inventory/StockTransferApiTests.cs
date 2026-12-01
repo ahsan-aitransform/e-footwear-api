@@ -132,6 +132,9 @@ public class StockTransferApiTests(ApiTestEnvironment environment)
         Assert.Equal(0, await JournalDifferenceAsync(environment, shop.Scenario.CompanyId));
         var open = await GetJsonAsync(owner, $"{DiscrepanciesUrl}?statusCode=OPEN");
         Assert.Equal(0, open.GetProperty("totalCount").GetInt64());
+        var allCases = (await GetJsonAsync(owner, DiscrepanciesUrl)).GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).ToList();
+        Assert.Equal(4, allCases.Count);
+        Assert.Equal(allCases, await ListIdsPageByPageAsync(owner, DiscrepanciesUrl));
     }
 
     [Fact]

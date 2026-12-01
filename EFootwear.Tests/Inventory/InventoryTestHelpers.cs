@@ -111,6 +111,22 @@ public static class InventoryTestHelpers
         return transferId;
     }
 
+    /// <summary>Follows the cursors of a list, one row per page, and gives the "id" of every row in the order shown.</summary>
+    public static async Task<List<Guid>> ListIdsPageByPageAsync(HttpClient client, string url)
+    {
+        var ids = new List<Guid>();
+        string? cursor = null;
+        do
+        {
+            var separator = url.Contains('?') ? '&' : '?';
+            var page = await GetJsonAsync(client, $"{url}{separator}pageSize=1" + (cursor is null ? "" : $"&cursor={cursor}"));
+            ids.AddRange(page.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()));
+            cursor = page.GetProperty("nextCursor").GetString();
+            Assert.True(ids.Count <= 100, "The pages repeat rows.");
+        } while (cursor is not null);
+        return ids;
+    }
+
     public static async Task<JsonElement> GetJsonAsync(HttpClient client, string url)
     {
         var response = await client.GetAsync(url);

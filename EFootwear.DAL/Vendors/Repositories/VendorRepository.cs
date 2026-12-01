@@ -34,8 +34,7 @@ public sealed class VendorRepository(DatabaseSession databaseSession, ICurrentUs
         if (pageRequest.SearchText is { } searchText) rows = rows.Where(MatchesSearchText(searchText));
 
         var totalItemCount = await rows.LongCountAsync(cancellationToken);
-        var page = await rows.ApplySortingAndPaging(pageRequest, SortableVendorFields, row => row.Vendor.Id).ToListAsync(cancellationToken);
-        return new PagedResult<VendorListItemResponse>(page.Select(ToListItem).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalItemCount);
+        return await rows.ToCursorPageAsync(SortableVendorFields.OrderFor(pageRequest, row => row.Vendor.Id), pageRequest, totalItemCount, ToListItem, cancellationToken);
     }
 
     public async Task<IReadOnlyList<VendorLookupItemResponse>> LookupAsync(string? searchText, int maximumItemCount, CancellationToken cancellationToken)

@@ -3,6 +3,7 @@ using EFootwear.BLL.Common;
 using EFootwear.BLL.Payroll.Abstractions;
 using EFootwear.BLL.Payroll.Contracts;
 using EFootwear.DAL.Persistence;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Payroll.Repositories;
@@ -14,13 +15,11 @@ namespace EFootwear.DAL.Payroll.Repositories;
 /// </summary>
 public sealed class PayrollRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IPayrollRepository
 {
-    private static readonly IReadOnlyDictionary<string, string> PaymentSortableColumns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["date"] = "sp.paid_on",
-        ["amount"] = "sp.amount",
-        ["name"] = "p.name",
-        ["month"] = "l.period_month",
-    };
+    private static readonly SortableFields<PaymentRow> SortablePaymentFields = new SortableFields<PaymentRow>()
+        .Allow("date", row => row.PaidOn)
+        .Allow("amount", row => row.Amount)
+        .Allow("name", row => row.EmployeeName)
+        .Allow("month", row => row.PeriodMonth);
 
     // Parameters: 0 company, 1 store, 2 employee, 3 first date, 4 last date, 5 search pattern, 6 may use every store, 7 the stores the caller may use.
     private const string PaymentFromAndWhere = """
@@ -225,17 +224,12 @@ public sealed class PayrollRepository(DatabaseSession databaseSession, ICurrentU
             .SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<SalaryPaymentResponse>.Empty(pageRequest);
 
-        var direction = pageRequest.SortDirection == SortDirection.Descending ? "desc" : "asc";
-        var primaryOrder = pageRequest.SortField is { } sortField && PaymentSortableColumns.TryGetValue(sortField, out var column)
-            ? $"{column} {direction}, " : "";
-        var parameters = filterParameters.Concat(new object?[] { pageRequest.PageSize, pageRequest.SkippedItemCount }).ToArray();
+        var order = SortablePaymentFields.Requested(pageRequest, out _)
+            .Descending(row => row.PaidOn).Descending(row => row.CreatedAt).Ascending(row => row.Id);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<PaymentRow>($$"""
-            select {{PaymentColumns}} {{PaymentFromAndWhere}}
-             order by {{primaryOrder}}sp.paid_on desc, sp.created_at desc, sp.id
-             limit {8} offset {9}
-            """, parameters).ToListAsync(cancellationToken);
-        return new PagedResult<SalaryPaymentResponse>(rows.Select(ToPaymentResponse).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+        return await databaseContext.Database
+            .SqlQueryRaw<PaymentRow>($"select {PaymentColumns} {PaymentFromAndWhere}", filterParameters)
+            .ToCursorPageAsync(order, pageRequest, totalCount, ToPaymentResponse, cancellationToken);
     }
 
     private async Task<PayrollSheetResponse> LoadSheetAsync(SheetHeaderRow header, CancellationToken cancellationToken)

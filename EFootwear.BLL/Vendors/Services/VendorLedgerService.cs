@@ -23,11 +23,11 @@ public sealed class VendorLedgerService(IContactLedgerRepository contactLedgerRe
 
         var normalizedPageRequest = pageRequest.Normalized();
         var data = await contactLedgerRepository.GetLedgerAsync(ContactKindCodes.Vendor, query.VendorId, query.From, query.To, normalizedPageRequest, cancellationToken);
-        var lines = data.Lines.Select(line => new VendorLedgerLineResponse(line.LineId, line.ContactId, line.ContactCode, line.ContactName, line.EntryDate,
+        var lines = data.Lines.Items.Select(line => new VendorLedgerLineResponse(line.LineId, line.ContactId, line.ContactCode, line.ContactName, line.EntryDate,
                                                                           line.SourceType, line.DocumentNumber, line.Description, line.DebitAmount,
                                                                           line.CreditAmount, line.RunningBalanceAmount)).ToList();
         return new VendorLedgerResponse(query.VendorId, data.OpeningBalanceAmount,
-                                         new PagedResult<VendorLedgerLineResponse>(lines, normalizedPageRequest.PageNumber, normalizedPageRequest.PageSize, data.LineCount),
+                                         data.Lines.WithItems(lines),
                                          data.TotalDebitAmount, data.TotalCreditAmount);
     }
 }

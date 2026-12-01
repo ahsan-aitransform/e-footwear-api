@@ -1,3 +1,5 @@
+using EFootwear.BLL.Common;
+
 namespace EFootwear.BLL.Contacts.Contracts;
 
 /// <summary>One journal line of a customer, vendor or staff member, with the running balance over the whole history of that contact.</summary>
@@ -20,7 +22,6 @@ public sealed record ContactLedgerLine(
 /// </summary>
 public sealed record ContactLedgerData(
     long OpeningBalanceAmount,
-    IReadOnlyList<ContactLedgerLine> Lines,
-    long LineCount,
+    PagedResult<ContactLedgerLine> Lines,
     long TotalDebitAmount,
     long TotalCreditAmount);

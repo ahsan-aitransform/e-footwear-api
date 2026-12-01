@@ -3,6 +3,7 @@ using EFootwear.BLL.Security.Abstractions;
 using EFootwear.BLL.Security.Contracts;
 using EFootwear.DAL.Persistence;
 using EFootwear.Domain.Security;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Security.Repositories;
@@ -51,17 +52,15 @@ public sealed class UserActivityRepository(DatabaseSession databaseSession) : IU
 
         var totalItemCount = await feed.LongCountAsync(cancellationToken);
         var request = query.Page;
-        var ordered = ActivitySortableFields.TryOrder(feed, request.SortField, request.SortDirection, out var sorted)
-            ? sorted.ThenByDescending(entry => entry.EntryId)
-            : feed.OrderByDescending(entry => entry.OccurredAt).ThenByDescending(entry => entry.EntryId);
+        var order = ActivitySortableFields.Requested(request, out var isSortFieldAllowed);
+        if (!isSortFieldAllowed) order.Descending(entry => entry.OccurredAt);
+        order.Descending(entry => entry.EntryId);
 
-        var entries = await ordered.Skip(request.SkippedItemCount).Take(request.PageSize).ToListAsync(cancellationToken);
-        var items = entries
-            .Select(entry => new UserActivityEntryResponse(entry.EntryId, entry.OccurredAt, entry.UserId, entry.UserFullName, entry.UserEmail,
+        return await feed.ToCursorPageAsync(order, request, totalItemCount,
+            entry => new UserActivityEntryResponse(entry.EntryId, entry.OccurredAt, entry.UserId, entry.UserFullName, entry.UserEmail,
                 entry.EntryKind, entry.Action, entry.EntityType, entry.EntityId, entry.Remarks, entry.DeviceLabel,
-                entry.IpAddress?.ToString(), entry.OldValuesJson, entry.NewValuesJson))
-            .ToList();
-        return new PagedResult<UserActivityEntryResponse>(items, request.PageNumber, request.PageSize, totalItemCount);
+                entry.IpAddress == null ? null : entry.IpAddress.ToString(), entry.OldValuesJson, entry.NewValuesJson),
+            cancellationToken);
     }
 
     // A user typing % or _ must not turn the search into a wildcard.

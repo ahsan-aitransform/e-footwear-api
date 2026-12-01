@@ -99,13 +99,14 @@ public class VendorLedgerApiTests(ApiTestEnvironment environment)
         var otherVendorId = await CreateVendorOf(scenario, "Other Vendor");
         await PostVendorLedgerEntryAsync(environment, scenario.CompanyId, otherVendorId, new DateOnly(2026, 3, 2), 70, 0);
 
-        var all = await GetLedgerAsync(scenario.OwnerClient, "?pageNumber=1&pageSize=3");
+        var all = await GetLedgerAsync(scenario.OwnerClient, "?pageSize=3");
         Assert.Equal(4, all.GetProperty("lines").GetProperty("totalCount").GetInt32());
         Assert.Equal(3, all.GetProperty("lines").GetProperty("items").GetArrayLength());
         Assert.Equal(1_320, all.GetProperty("totalDebitAmount").GetInt64());
         Assert.Equal(0, all.GetProperty("openingBalanceAmount").GetInt64());   // only a single vendor has an opening balance
 
-        var secondPage = await GetLedgerAsync(scenario.OwnerClient, "?pageNumber=2&pageSize=3");
+        var nextCursor = all.GetProperty("lines").GetProperty("nextCursor").GetString();
+        var secondPage = await GetLedgerAsync(scenario.OwnerClient, $"?pageSize=3&cursor={nextCursor}");
         Assert.Equal(1, secondPage.GetProperty("lines").GetProperty("items").GetArrayLength());
     }
 

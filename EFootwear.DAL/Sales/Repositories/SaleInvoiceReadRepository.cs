@@ -113,9 +113,6 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         var companyId = currentUser.CompanyId;
         var searchText = pageRequest.SearchText;
         var isSearchTextNumber = long.TryParse(searchText, out var searchNumber);
-        var orderBy = BuildOrderBy(pageRequest);
-        var skippedCount = pageRequest.SkippedItemCount;
-        var pageSize = pageRequest.PageSize;
 
         // The same filter text twice (count and page): kept in one place so the two can never drift apart.
         var totalCount = await databaseContext.Database.SqlQuery<long>($"""
@@ -140,11 +137,11 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
             """).SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<SaleInvoiceListItemResponse>.Empty(pageRequest);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<InvoiceListRow>($$"""
+        var rows = databaseContext.Database.SqlQueryRaw<InvoiceListRow>("""
             select i.id as "Id", i.store_id as "StoreId", s.name as "StoreName", i.doc_type as "DocumentTypeCode", i.invoice_no as "InvoiceNumber",
                    i.daily_bill_no as "DailyBillNumber", i.sale_date as "SaleDate", customer.name as "CustomerName", i.walkin_name as "WalkInCustomerName",
                    salesman.name as "SalesmanName", cast(i.net_amount as bigint) as "NetAmount", cast(i.paid_amount as bigint) as "PaidAmount",
-                   i.status as "StatusCode",
+                   i.status as "StatusCode", i.occurred_at as "OccurredAt",
                    (i.related_invoice_id is not null) as "IsPartOfExchange", i.void_reason as "VoidReason", i.voided_at as "VoidedAt",
                    voider.full_name as "VoidedByName"
               from sales.invoices i
@@ -167,33 +164,32 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
                     or ({12}::boolean and i.invoice_no = {13}::bigint)
                     or position(lower({11}::text) in lower(coalesce(customer.name, ''))) > 0
                     or position(lower({11}::text) in lower(coalesce(i.walkin_name, ''))) > 0)
-             order by {{orderBy}}
-             offset {14} limit {15}
             """,
             companyId, (object?)filter.StoreId ?? DBNull.Value, (object?)filter.FromDate ?? DBNull.Value, (object?)filter.ToDate ?? DBNull.Value,
             (object?)filter.InvoiceNumber ?? DBNull.Value, (object?)filter.DocumentTypeCode ?? DBNull.Value, (object?)filter.StatusCode ?? DBNull.Value,
             (object?)filter.CustomerId ?? DBNull.Value, (object?)filter.SalesmanStaffId ?? DBNull.Value,
             (object?)filter.MinimumNetAmount ?? DBNull.Value, (object?)filter.MaximumNetAmount ?? DBNull.Value,
-            (object?)searchText ?? DBNull.Value, isSearchTextNumber, searchNumber, skippedCount, pageSize).ToListAsync(cancellationToken);
+            (object?)searchText ?? DBNull.Value, isSearchTextNumber, searchNumber);
 
-        var items = rows.Select(row => new SaleInvoiceListItemResponse(
+        return await rows.ToCursorPageAsync(BuildOrder(pageRequest), pageRequest, totalCount, row => new SaleInvoiceListItemResponse(
             row.Id, row.StoreId, row.StoreName, row.DocumentTypeCode, row.InvoiceNumber, row.DailyBillNumber, row.SaleDate, row.CustomerName,
             row.WalkInCustomerName, row.SalesmanName, row.NetAmount, row.PaidAmount, row.StatusCode, row.IsPartOfExchange,
-            row.VoidReason, row.VoidedAt, row.VoidedByName)).ToList();
-        return new PagedResult<SaleInvoiceListItemResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+            row.VoidReason, row.VoidedAt, row.VoidedByName), cancellationToken);
     }
 
-    // Only names from this fixed list reach the SQL text: the sort field of the request is never copied into it.
-    private static string BuildOrderBy(PageRequest pageRequest)
+    private static CursorOrder<InvoiceListRow> BuildOrder(PageRequest pageRequest)
     {
-        var direction = pageRequest.SortDirection == SortDirection.Descending ? "desc" : "asc";
+        var direction = pageRequest.SortDirection;
+        var order = new CursorOrder<InvoiceListRow>();
         return pageRequest.SortField?.ToLowerInvariant() switch
         {
-            "invoicenumber" => $"i.invoice_no {direction}, i.id",
-            "netamount" => $"abs(i.net_amount) {direction}, i.invoice_no desc",
-            "customername" => $"customer.name {direction} nulls last, i.invoice_no desc",
-            "saledate" => $"i.sale_date {direction}, i.invoice_no {direction}, i.id",
-            _ => "i.sale_date desc, i.occurred_at desc, i.invoice_no desc, i.id",
+            "invoicenumber" => order.Then(row => row.InvoiceNumber, direction).Ascending(row => row.Id),
+            "netamount" => order.Then(row => Math.Abs(row.NetAmount), direction).Descending(row => row.InvoiceNumber).Ascending(row => row.Id),
+            // invoices without a customer stay at the end in both directions
+            "customername" => order.Ascending(row => row.CustomerName == null).Then(row => row.CustomerName, direction)
+                                   .Descending(row => row.InvoiceNumber).Ascending(row => row.Id),
+            "saledate" => order.Then(row => row.SaleDate, direction).Then(row => row.InvoiceNumber, direction).Ascending(row => row.Id),
+            _ => order.Descending(row => row.SaleDate).Descending(row => row.OccurredAt).Descending(row => row.InvoiceNumber).Ascending(row => row.Id),
         };
     }
 
@@ -205,9 +201,9 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         // The invoices are the ones View Invoices would list for this customer (posted only, newest first).
         var invoices = await SearchAsync(
             new SaleInvoiceSearchFilter(CustomerId: customerId, StatusCode: SaleInvoiceStatusCodes.Posted),
-            new PageRequest(pageRequest.PageNumber, pageRequest.PageSize), cancellationToken);
+            new PageRequest(pageRequest.Cursor, pageRequest.PageSize), cancellationToken);
         if (invoices.Items.Count == 0)
-            return new PagedResult<SaleCustomerPurchaseResponse>([], invoices.PageNumber, invoices.PageSize, invoices.TotalItemCount);
+            return invoices.WithItems<SaleCustomerPurchaseResponse>([]);
 
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
@@ -229,7 +225,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
             invoice.Id, invoice.StoreName, invoice.DocumentTypeCode, invoice.InvoiceNumber, invoice.SaleDate, invoice.NetAmount, invoice.PaidAmount,
             linesByInvoice[invoice.Id].Select(row => new SaleCustomerPurchaseLineResponse(
                 row.LineId, row.ProductName, row.SizeCode, row.ColorName, row.Quantity, row.UnitPrice, row.NetAmount)).ToList())).ToList();
-        return new PagedResult<SaleCustomerPurchaseResponse>(items, invoices.PageNumber, invoices.PageSize, invoices.TotalItemCount);
+        return invoices.WithItems(items);
     }
 
     // ------------------------------------------------------------------ items
@@ -532,6 +528,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
 
     private sealed class InvoiceListRow
     {
+        public DateTimeOffset OccurredAt { get; set; }
         public Guid Id { get; set; }
         public Guid StoreId { get; set; }
         public string StoreName { get; set; } = "";

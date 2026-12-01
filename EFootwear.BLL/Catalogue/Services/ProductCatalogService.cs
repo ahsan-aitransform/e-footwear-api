@@ -174,11 +174,13 @@ public sealed class ProductCatalogService(
         var existing = await productRepository.FindDetailAsync(productId, cancellationToken) ?? throw ProductNotFound();
         var snapshots = await productRepository.ListVariantsAsync(productId, cancellationToken);
 
-        var productUsages = await rowUsageRepository.FindUsagesAsync(CatalogueOwnedTables.ProductsTable, productId, cancellationToken);
-        RowUsageMessage.ThrowWhenUsed($"Product {existing.Code} \"{existing.Name}\"",
-            productUsages.Where(usage => !CatalogueOwnedTables.OwnedByProduct.Contains(usage.TableName)).ToList());
+        // everything that holds the product or one of its sizes, so that one message names all of it
+        var blockingUsages = (await rowUsageRepository.FindUsagesAsync(CatalogueOwnedTables.ProductsTable, productId, cancellationToken))
+            .Where(usage => !CatalogueOwnedTables.OwnedByProduct.Contains(usage.TableName)).ToList();
         foreach (var snapshot in snapshots)
-            await EnsureVariantIsFreeToDeleteAsync(existing.Code, snapshot, cancellationToken);
+            blockingUsages.AddRange(await FindVariantBlockingUsagesAsync(snapshot.VariantId, cancellationToken));
+        if (blockingUsages.Count > 0)
+            throw CatalogueInUseMessage.ProductCannotBeDeleted(existing.Code, existing.Name, existing.Status, blockingUsages);
 
         foreach (var snapshot in snapshots)
             await productRepository.SoftDeleteVariantAsync(snapshot.VariantId, currentUser.UserId, cancellationToken);
@@ -326,10 +328,14 @@ public sealed class ProductCatalogService(
 
     private async Task EnsureVariantIsFreeToDeleteAsync(string productCode, ExistingVariantSnapshot snapshot, CancellationToken cancellationToken)
     {
-        var usages = await rowUsageRepository.FindUsagesAsync(CatalogueOwnedTables.VariantsTable, snapshot.VariantId, cancellationToken);
-        RowUsageMessage.ThrowWhenUsed($"Size {snapshot.SizeCode} of product {productCode} (set it to Inactive instead)",
-            usages.Where(usage => !CatalogueOwnedTables.OwnedByVariant.Contains(usage.TableName)).ToList());
+        var blockingUsages = await FindVariantBlockingUsagesAsync(snapshot.VariantId, cancellationToken);
+        if (blockingUsages.Count > 0)
+            throw CatalogueInUseMessage.SizeCannotBeRemoved(productCode, snapshot.SizeCode, snapshot.Status, blockingUsages);
     }
+
+    private async Task<IReadOnlyList<RowUsageResponse>> FindVariantBlockingUsagesAsync(Guid variantId, CancellationToken cancellationToken) =>
+        (await rowUsageRepository.FindUsagesAsync(CatalogueOwnedTables.VariantsTable, variantId, cancellationToken))
+            .Where(usage => !CatalogueOwnedTables.OwnedByVariant.Contains(usage.TableName)).ToList();
 
     private static ProductVariantWriteData ToWriteData(NormalizedVariantInput variant, string barcode, string status) =>
         new(variant.VariantId, variant.ColorId, variant.SizeGroupId, variant.SizeCode, barcode, status, variant.PurchasePrice, variant.SalePrice, variant.RowVersion);

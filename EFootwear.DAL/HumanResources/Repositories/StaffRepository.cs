@@ -15,21 +15,17 @@ namespace EFootwear.DAL.HumanResources.Repositories;
 /// </summary>
 public sealed class StaffRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IStaffRepository
 {
-    private static readonly IReadOnlyDictionary<string, string> StaffSortableColumns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["name"] = "p.name",
-        ["code"] = "p.code",
-        ["store"] = "s.name",
-        ["designation"] = "sp.designation",
-        ["salary"] = "sp.base_salary",
-    };
+    private static readonly SortableFields<StaffRow> SortableStaffFields = new SortableFields<StaffRow>()
+        .Allow("name", row => row.Name)
+        .Allow("code", row => row.Code)
+        .Allow("store", row => row.CurrentStoreName)
+        .Allow("designation", row => row.Designation)
+        .Allow("salary", row => row.BaseSalary);
 
-    private static readonly IReadOnlyDictionary<string, string> TransferSortableColumns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["date"] = "h.effective_on",
-        ["name"] = "p.name",
-        ["code"] = "p.code",
-    };
+    private static readonly SortableFields<TransferListRow> SortableTransferFields = new SortableFields<TransferListRow>()
+        .Allow("date", row => row.EffectiveOn)
+        .Allow("name", row => row.StaffName)
+        .Allow("code", row => row.StaffCode);
 
     // Parameters: 0 company, 1 store, 2 include former staff, 3 search pattern, 4 may use every store, 5 the stores the caller may use.
     private const string StaffFromAndWhere = """
@@ -83,17 +79,11 @@ public sealed class StaffRepository(DatabaseSession databaseSession, ICurrentUse
             .SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<StaffListItemResponse>.Empty(pageRequest);
 
-        var direction = pageRequest.SortDirection == SortDirection.Descending ? "desc" : "asc";
-        var primaryOrder = pageRequest.SortField is { } sortField && StaffSortableColumns.TryGetValue(sortField, out var column)
-            ? $"{column} {direction}, " : "";
-        var parameters = filterParameters.Concat(new object?[] { pageRequest.PageSize, pageRequest.SkippedItemCount }).ToArray();
+        var order = SortableStaffFields.Requested(pageRequest, out _).Ascending(row => row.Name).Ascending(row => row.StaffId);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<StaffRow>($$"""
-            select {{StaffColumns}} {{StaffFromAndWhere}}
-             order by {{primaryOrder}}p.name, sp.id
-             limit {6} offset {7}
-            """, parameters).ToListAsync(cancellationToken);
-        return new PagedResult<StaffListItemResponse>(rows.Select(ToStaffListItem).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+        return await databaseContext.Database
+            .SqlQueryRaw<StaffRow>($"select {StaffColumns} {StaffFromAndWhere}", filterParameters)
+            .ToCursorPageAsync(order, pageRequest, totalCount, ToStaffListItem, cancellationToken);
     }
 
     public async Task<StaffDetailResponse?> FindStaffDetailAsync(Guid staffId, CancellationToken cancellationToken)
@@ -173,25 +163,21 @@ public sealed class StaffRepository(DatabaseSession databaseSession, ICurrentUse
             .SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<StaffTransferListItemResponse>.Empty(pageRequest);
 
-        var direction = pageRequest.SortDirection == SortDirection.Descending ? "desc" : "asc";
-        var primaryOrder = pageRequest.SortField is { } sortField && TransferSortableColumns.TryGetValue(sortField, out var column)
-            ? $"{column} {direction}, " : "";
-        var parameters = filterParameters.Concat(new object?[] { pageRequest.PageSize, pageRequest.SkippedItemCount }).ToArray();
+        var order = SortableTransferFields.Requested(pageRequest, out _)
+            .Descending(row => row.EffectiveOn).Descending(row => row.ChangedAt).Ascending(row => row.Id);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<TransferListRow>($$"""
+        var rows = databaseContext.Database.SqlQueryRaw<TransferListRow>($$"""
             select h.id as "Id", h.staff_id as "StaffId", p.code as "StaffCode", p.name as "StaffName",
                    h.from_store_id as "FromStoreId", from_store.name as "FromStoreName", h.to_store_id as "ToStoreId", to_store.name as "ToStoreName",
                    h.effective_on as "EffectiveOn", h.changed_by as "ChangedByUserId", changed_by_user.full_name as "ChangedByName",
                    h.changed_at as "ChangedAt"
             {{TransferFromAndWhere}}
-             order by {{primaryOrder}}h.effective_on desc, h.changed_at desc, h.id
-             limit {8} offset {9}
-            """, parameters).ToListAsync(cancellationToken);
-        return new PagedResult<StaffTransferListItemResponse>(
-            rows.Select(row => new StaffTransferListItemResponse(row.Id, row.StaffId, row.StaffCode, row.StaffName, row.FromStoreId, row.FromStoreName,
+            """, filterParameters);
+        return await rows.ToCursorPageAsync(order, pageRequest, totalCount,
+            row => new StaffTransferListItemResponse(row.Id, row.StaffId, row.StaffCode, row.StaffName, row.FromStoreId, row.FromStoreName,
                                                                  row.ToStoreId, row.ToStoreName, row.EffectiveOn, row.ChangedByUserId,
-                                                                 row.ChangedByName, row.ChangedAt)).ToList(),
-            pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+                                                                 row.ChangedByName, row.ChangedAt),
+            cancellationToken);
     }
 
     private static StaffListItemResponse ToStaffListItem(StaffRow row) =>

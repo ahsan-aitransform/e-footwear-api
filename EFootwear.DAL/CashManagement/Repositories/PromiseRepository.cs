@@ -39,10 +39,9 @@ public sealed class PromiseRepository(DatabaseSession databaseSession, ICurrentU
         var totalPromised = await countedRows.SumAsync(row => (long?)row.Promise.PromisedAmount, cancellationToken) ?? 0;
         var totalPaid = await countedRows.SumAsync(row => (long?)row.Promise.PaidAmount, cancellationToken) ?? 0;
 
-        var page = await rows.ApplySortingAndPaging(pageRequest, SortablePromiseFields, row => row.Promise.Id).ToListAsync(cancellationToken);
-        return new PromiseListResponse(
-            new PagedResult<PromiseResponse>(page.Select(ToResponse).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalItemCount),
-            totalPromised, totalPaid, totalPromised - totalPaid);
+        var page = await rows.ToCursorPageAsync(SortablePromiseFields.OrderFor(pageRequest, row => row.Promise.Id), pageRequest, totalItemCount, ToResponse,
+                                                cancellationToken);
+        return new PromiseListResponse(page, totalPromised, totalPaid, totalPromised - totalPaid);
     }
 
     public async Task<PromiseResponse?> FindAsync(Guid promiseId, CancellationToken cancellationToken)

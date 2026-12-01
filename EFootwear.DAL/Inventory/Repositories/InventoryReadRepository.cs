@@ -91,8 +91,6 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
         var searchText = pageRequest.SearchText;
-        var skippedCount = pageRequest.SkippedItemCount;
-        var pageSize = pageRequest.PageSize;
 
         var totalCount = await databaseContext.Database.SqlQuery<long>($"""
             select count(*) as "Value"
@@ -106,7 +104,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             """).SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<NonZeroStockRowResponse>.Empty(pageRequest);
 
-        var rows = await databaseContext.Database.SqlQuery<NonZeroStockRow>($"""
+        var rows = databaseContext.Database.SqlQuery<NonZeroStockRow>($"""
             select va.id as "VariantId", va.barcode as "Barcode", pr.name as "ProductName", va.size_code as "SizeCode",
                    cast(vp.purchase_price as bigint) as "PurchasePriceAmount", sb.qty_on_hand as "StockQuantity"
               from inv.stock_balances sb
@@ -117,11 +115,10 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
                and (cast({searchText} as text) is null
                     or position(lower(cast({searchText} as text)) in lower(pr.name)) > 0
                     or position(lower(cast({searchText} as text)) in lower(va.barcode)) > 0)
-             order by pr.name, va.size_code, va.id
-             offset {skippedCount} limit {pageSize}
-            """).ToListAsync(cancellationToken);
-        var items = rows.Select(row => new NonZeroStockRowResponse(row.VariantId, row.Barcode, row.ProductName, row.SizeCode, row.PurchasePriceAmount, row.StockQuantity)).ToList();
-        return new PagedResult<NonZeroStockRowResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+            """);
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<NonZeroStockRow>().Ascending(row => row.ProductName).Ascending(row => row.SizeCode).Ascending(row => row.VariantId),
+            pageRequest, totalCount, row => new NonZeroStockRowResponse(row.VariantId, row.Barcode, row.ProductName, row.SizeCode, row.PurchasePriceAmount, row.StockQuantity), cancellationToken);
     }
 
     public async Task<IReadOnlyDictionary<Guid, decimal>> FindStockQuantitiesAsync(Guid storeId, IReadOnlyCollection<Guid> variantIds, CancellationToken cancellationToken)
@@ -189,8 +186,6 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
         var adjustmentType = InventoryDocumentTypeCodes.Adjustment;
         var searchText = pageRequest.SearchText;
         var isSearchTextNumber = long.TryParse(searchText, out var searchNumber);
-        var skippedCount = pageRequest.SkippedItemCount;
-        var pageSize = pageRequest.PageSize;
 
         var totalCount = await databaseContext.Database.SqlQuery<long>($"""
             select count(*) as "Value"
@@ -207,7 +202,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             """).SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<StockAdjustmentListItemResponse>.Empty(pageRequest);
 
-        var rows = await databaseContext.Database.SqlQuery<AdjustmentHeaderRow>($"""
+        var rows = databaseContext.Database.SqlQuery<AdjustmentHeaderRow>($"""
             select d.id as "Id", d.store_id as "StoreId", s.name as "StoreName", d.doc_no as "DocumentNumber", d.doc_date as "DocumentDate",
                    d.status as "StatusCode", coalesce(e.kind, 'MANUAL') as "KindCode", d.reason as "Description", e.reverses_document_id as "ReversesDocumentId",
                    cast(null as text) as "CreatedByName", d.posted_at as "PostedAt",
@@ -227,12 +222,11 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
                and (cast({filter.KindCode} as text) is null or coalesce(e.kind, 'MANUAL') = cast({filter.KindCode} as text))
                and (cast({searchText} as text) is null or (cast({isSearchTextNumber} as boolean) and d.doc_no = {searchNumber})
                     or position(lower(cast({searchText} as text)) in lower(coalesce(d.reason, ''))) > 0)
-             order by d.doc_date desc, d.doc_no desc, d.id
-             offset {skippedCount} limit {pageSize}
-            """).ToListAsync(cancellationToken);
-        var items = rows.Select(row => new StockAdjustmentListItemResponse(row.Id, row.StoreId, row.StoreName, row.DocumentNumber, row.DocumentDate, row.StatusCode,
-            row.KindCode, row.Description, row.LineCount, row.AddedQuantity, row.RemovedQuantity, row.NetValueAmount)).ToList();
-        return new PagedResult<StockAdjustmentListItemResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+            """);
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<AdjustmentHeaderRow>().Descending(row => row.DocumentDate).Descending(row => row.DocumentNumber).Ascending(row => row.Id),
+            pageRequest, totalCount, row => new StockAdjustmentListItemResponse(row.Id, row.StoreId, row.StoreName, row.DocumentNumber, row.DocumentDate, row.StatusCode,
+            row.KindCode, row.Description, row.LineCount, row.AddedQuantity, row.RemovedQuantity, row.NetValueAmount), cancellationToken);
     }
 
     // ------------------------------------------------------------------ audits
@@ -320,8 +314,6 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
         var auditType = InventoryDocumentTypeCodes.Audit;
-        var skippedCount = pageRequest.SkippedItemCount;
-        var pageSize = pageRequest.PageSize;
 
         var totalCount = await databaseContext.Database.SqlQuery<long>($"""
             select count(*) as "Value"
@@ -334,7 +326,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             """).SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<StockAuditListItemResponse>.Empty(pageRequest);
 
-        var rows = await databaseContext.Database.SqlQuery<AuditListRow>($"""
+        var rows = databaseContext.Database.SqlQuery<AuditListRow>($"""
             select d.id as "Id", d.store_id as "StoreId", s.name as "StoreName", d.doc_no as "DocumentNumber", d.doc_date as "DocumentDate", d.status as "StatusCode",
                    d.reason as "Note", cast(coalesce(t.piece_count, 0) as integer) as "ScannedPieceCount", cast(coalesce(t.item_count, 0) as integer) as "ScannedItemCount"
               from inv.documents d
@@ -346,12 +338,11 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
                and (cast({filter.FromDate} as date) is null or d.doc_date >= cast({filter.FromDate} as date))
                and (cast({filter.ToDate} as date) is null or d.doc_date <= cast({filter.ToDate} as date))
                and (cast({filter.StatusCode} as text) is null or d.status = cast({filter.StatusCode} as text))
-             order by d.doc_date desc, d.doc_no desc, d.id
-             offset {skippedCount} limit {pageSize}
-            """).ToListAsync(cancellationToken);
-        var items = rows.Select(row => new StockAuditListItemResponse(row.Id, row.StoreId, row.StoreName, row.DocumentNumber, row.DocumentDate, row.StatusCode, row.Note,
-            row.ScannedPieceCount, row.ScannedItemCount)).ToList();
-        return new PagedResult<StockAuditListItemResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+            """);
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<AuditListRow>().Descending(row => row.DocumentDate).Descending(row => row.DocumentNumber).Ascending(row => row.Id),
+            pageRequest, totalCount, row => new StockAuditListItemResponse(row.Id, row.StoreId, row.StoreName, row.DocumentNumber, row.DocumentDate, row.StatusCode, row.Note,
+            row.ScannedPieceCount, row.ScannedItemCount), cancellationToken);
     }
 
     // ------------------------------------------------------------------ claims
@@ -406,10 +397,9 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             "select count(*) as \"Value\" from inv.claims c" + ClaimFilterSql, parameters).SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<ProductClaimResponse>.Empty(pageRequest);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<ClaimRow>(
-            ClaimSelectSql + ClaimFilterSql + " order by c.claim_date desc, c.claim_no desc, c.id offset {5} limit {6}",
-            [.. parameters, pageRequest.SkippedItemCount, pageRequest.PageSize]).ToListAsync(cancellationToken);
-        return new PagedResult<ProductClaimResponse>(rows.Select(ToClaim).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+        return await databaseContext.Database.SqlQueryRaw<ClaimRow>(ClaimSelectSql + ClaimFilterSql, parameters).ToCursorPageAsync(
+            new CursorOrder<ClaimRow>().Descending(row => row.ClaimDate).Descending(row => row.ClaimNumber).Ascending(row => row.Id),
+            pageRequest, totalCount, ToClaim, cancellationToken);
     }
 
     public async Task<ProductClaimReportResponse> BuildClaimReportAsync(ProductClaimSearchFilter filter, CancellationToken cancellationToken)
@@ -491,12 +481,10 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             .SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<StockTransferListItemResponse>.Empty(pageRequest);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<TransferHeaderRow>(
-            TransferSelectSql + filterSql + " order by t.created_at desc, t.transfer_no desc, t.id offset {8} limit {9}",
-            [.. parameters, pageRequest.SkippedItemCount, pageRequest.PageSize]).ToListAsync(cancellationToken);
-        var items = rows.Select(row => new StockTransferListItemResponse(row.Id, row.TransferNumber, row.FromStoreId, row.FromStoreName, row.ToStoreId, row.ToStoreName,
-            row.StatusCode, row.CreatedAt, row.ShippedAt, row.ClosedAt, row.QuantityScanned, row.QuantityShipped, row.QuantityReceived, row.QuantityMissing)).ToList();
-        return new PagedResult<StockTransferListItemResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+        return await databaseContext.Database.SqlQueryRaw<TransferHeaderRow>(TransferSelectSql + filterSql, parameters).ToCursorPageAsync(
+            new CursorOrder<TransferHeaderRow>().Descending(row => row.CreatedAt).Descending(row => row.TransferNumber).Ascending(row => row.Id),
+            pageRequest, totalCount, row => new StockTransferListItemResponse(row.Id, row.TransferNumber, row.FromStoreId, row.FromStoreName, row.ToStoreId, row.ToStoreName,
+            row.StatusCode, row.CreatedAt, row.ShippedAt, row.ClosedAt, row.QuantityScanned, row.QuantityShipped, row.QuantityReceived, row.QuantityMissing), cancellationToken);
     }
 
     private const string LossCaseSelectSql = """
@@ -536,10 +524,9 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             "select count(*) as \"Value\" from inv.transfer_loss_cases c where c.company_id = {0}" + filterSql, parameters).SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<TransferLossCaseResponse>.Empty(pageRequest);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<LossCaseRow>(
-            LossCaseSelectSql + filterSql + " order by c.raised_at desc, c.id offset {2} limit {3}",
-            [.. parameters, pageRequest.SkippedItemCount, pageRequest.PageSize]).ToListAsync(cancellationToken);
-        return new PagedResult<TransferLossCaseResponse>(rows.Select(ToLossCase).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+        return await databaseContext.Database.SqlQueryRaw<LossCaseRow>(LossCaseSelectSql + filterSql, parameters).ToCursorPageAsync(
+            new CursorOrder<LossCaseRow>().Descending(row => row.RaisedAt).Ascending(row => row.Id),
+            pageRequest, totalCount, ToLossCase, cancellationToken);
     }
 
     // ------------------------------------------------------------------ reports

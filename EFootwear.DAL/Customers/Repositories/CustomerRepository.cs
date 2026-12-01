@@ -27,8 +27,7 @@ public sealed class CustomerRepository(DatabaseSession databaseSession, ICurrent
         if (pageRequest.SearchText is { } searchText) rows = rows.Where(MatchesSearchText(searchText));
 
         var totalItemCount = await rows.LongCountAsync(cancellationToken);
-        var page = await rows.ApplySortingAndPaging(pageRequest, SortableCustomerFields, row => row.Customer.Id).ToListAsync(cancellationToken);
-        return new PagedResult<CustomerListItemResponse>(page.Select(ToListItem).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalItemCount);
+        return await rows.ToCursorPageAsync(SortableCustomerFields.OrderFor(pageRequest, row => row.Customer.Id), pageRequest, totalItemCount, ToListItem, cancellationToken);
     }
 
     public async Task<IReadOnlyList<CustomerLookupItemResponse>> LookupAsync(string? searchText, int maximumItemCount, CancellationToken cancellationToken)

@@ -31,7 +31,7 @@ public sealed class ProductListingService(IProductListingRepository productListi
             MarginPercent = showsMargin ? row.MarginPercent : null,
             MarkupPercent = showsMargin ? row.MarkupPercent : null,
         }).ToList();
-        return new PagedResult<ProductVariantListItemResponse>(items, page.PageNumber, page.PageSize, page.TotalItemCount);
+        return page.WithItems(items);
     }
 
     /// <summary>The product picker of the screens that work on one product or one size: active sizes found by name, code or barcode, without prices.</summary>
@@ -39,7 +39,7 @@ public sealed class ProductListingService(IProductListingRepository productListi
     {
         var page = await productListingRepository.ListVariantRowsAsync(new ProductListFilter(OnlyActive: true), pageRequest.Normalized(), cancellationToken);
         var items = page.Items.Select(row => new ProductLookupResponse(row.ProductId, row.VariantId, row.ProductCode, row.ProductName, row.Barcode, row.SizeCode, row.ColorName, row.BrandName)).ToList();
-        return new PagedResult<ProductLookupResponse>(items, page.PageNumber, page.PageSize, page.TotalItemCount);
+        return page.WithItems(items);
     }
 
     /// <summary>For a screen where a product code was typed instead of a size's barcode: the sizes to choose from, without prices or stock.</summary>

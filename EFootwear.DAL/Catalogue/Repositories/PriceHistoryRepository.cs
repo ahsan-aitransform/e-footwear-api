@@ -4,6 +4,7 @@ using EFootwear.BLL.Catalogue.Contracts;
 using EFootwear.BLL.Common;
 using EFootwear.DAL.Persistence;
 using EFootwear.Domain.Catalogue;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Catalogue.Repositories;
@@ -65,16 +66,15 @@ public sealed class PriceHistoryRepository(DatabaseSession databaseSession, ICur
             });
 
         var total = await changes.LongCountAsync(cancellationToken);
-        var ordered = SortablePriceHistoryFields.TryOrder(changes, pageRequest.SortField, pageRequest.SortDirection, out var requestedOrder)
-            ? requestedOrder.ThenBy(row => row.StoreId)
-            : changes.OrderByDescending(row => row.ChangedAt).ThenBy(row => row.StoreId);
-        var page = await ordered.Skip(pageRequest.SkippedItemCount).Take(pageRequest.PageSize).ToListAsync(cancellationToken);
-        var items = page.Select(row => new PriceHistoryEntryResponse(
+        // The last keys are the rest of what makes one line (see the grouping above), so no two lines compare as equal.
+        var order = SortablePriceHistoryFields.Requested(pageRequest, out var isSortFieldAllowed);
+        if (!isSortFieldAllowed) order.Descending(row => row.ChangedAt);
+        order.Ascending(row => row.StoreId).Ascending(row => row.BatchId).Ascending(row => row.Reason).Ascending(row => row.ChangedByName);
+        return await changes.ToCursorPageAsync(order, pageRequest, total, row => new PriceHistoryEntryResponse(
             row.StoreId == Guid.Empty ? null : row.StoreId, row.StoreId == Guid.Empty ? null : row.StoreName,
             row.OldPurchaseLowest == row.OldPurchaseHighest ? row.OldPurchaseLowest : null, row.NewPurchaseLowest, row.NewPurchaseHighest,
             row.OldSaleLowest == row.OldSaleHighest ? row.OldSaleLowest : null, row.NewSaleLowest, row.NewSaleHighest,
-            row.BatchId, row.Reason, row.ChangedAt, row.ChangedByName)).ToList();
-        return new PagedResult<PriceHistoryEntryResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, total);
+            row.BatchId, row.Reason, row.ChangedAt, row.ChangedByName), cancellationToken);
     }
 
     public async Task<bool> BatchExistsAsync(Guid batchId, CancellationToken cancellationToken)

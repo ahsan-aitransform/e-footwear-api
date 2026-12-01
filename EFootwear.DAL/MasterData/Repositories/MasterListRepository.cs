@@ -34,10 +34,9 @@ public sealed class MasterListRepository(DatabaseSession databaseSession, ICurre
         }
 
         var totalItemCount = await items.LongCountAsync(cancellationToken);
-        var page = await items.ApplySortingAndPaging(pageRequest, SortableItemFields, item => item.Id)
-            .Select(item => new MasterListItemResponse(item.Id, item.Code, item.Name, item.NameUrdu, item.SortOrder, item.IsActive, item.RowVersion))
-            .ToListAsync(cancellationToken);
-        return new PagedResult<MasterListItemResponse>(page, pageRequest.PageNumber, pageRequest.PageSize, totalItemCount);
+        return await items.ToCursorPageAsync(SortableItemFields.OrderFor(pageRequest, item => item.Id), pageRequest, totalItemCount,
+            item => new MasterListItemResponse(item.Id, item.Code, item.Name, item.NameUrdu, item.SortOrder, item.IsActive, item.RowVersion),
+            cancellationToken);
     }
 
     public async Task<IReadOnlyList<MasterListOptionResponse>> ListActiveOptionsAsync(MasterListDefinition definition, CancellationToken cancellationToken) =>

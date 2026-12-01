@@ -5,6 +5,7 @@ using EFootwear.BLL.Catalogue.Contracts;
 using EFootwear.BLL.Common;
 using EFootwear.DAL.Persistence;
 using EFootwear.Domain.Catalogue;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Catalogue.Repositories;
@@ -18,8 +19,6 @@ namespace EFootwear.DAL.Catalogue.Repositories;
 public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IBulkPriceRepository
 {
     private const string HeadOfficeStoreId = "'00000000-0000-0000-0000-000000000000'::uuid";
-    private const string NaturalSizeOrder = "case when v.size_code ~ '^[0-9]+(\\.[0-9]+)?$' then v.size_code::numeric end nulls last, v.size_code";
-
     public Task<PagedResult<PriceChangeRowResponse>> PreviewOldToNewAsync(OldToNewPriceChangeRequest request, PageRequest pageRequest, CancellationToken cancellationToken) =>
         PreviewAsync(request.StoreId, request.DepartmentId, One(request.CategoryId), One(request.BrandId), request.PriceType, pageRequest,
             (parameters, current) => $"{current} = {parameters.Add(request.OldPrice)}", (parameters, _) => parameters.Add(request.NewPrice),
@@ -222,14 +221,12 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
         var stockCondition = store is null ? "" : $"and sb.store_id = {store}";
         var currentSale = store is null ? "vp.sale_price" : "coalesce(so.sale_price, vp.sale_price)";
         var maximum = CataloguePriceRules.MaximumPrice;
-        var take = parameters.Add(pageRequest.PageSize);
-        var skip = parameters.Add(pageRequest.SkippedItemCount);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<PreviewRow>($"""
+        var rows = databaseContext.Database.SqlQueryRaw<PreviewRow>($"""
             select count(*) over() as "TotalCount", p.id as "ProductId", v.id as "VariantId", p.code as "ProductCode", p.name as "ProductName", v.size_code as "SizeCode",
                    v.barcode as "Barcode", c.name as "CategoryName", b.name as "BrandName", g.name as "GenderName", s.name as "SeasonName",
                    coalesce(stock.quantity, 0) as "StockQuantity", vp.purchase_price as "PurchasePrice", {currentSale} as "CurrentSalePrice",
-                   {current} as "CurrentPrice", ({newPriceSql}) as "NewPrice"
+                   {current} as "CurrentPrice", ({newPriceSql}) as "NewPrice", {NaturalSizeSql.NumberColumn}
             from catalog.variants v
             join catalog.products p on p.company_id = v.company_id and p.id = v.product_id and not p.is_deleted
             join catalog.variant_prices vp on vp.company_id = v.company_id and vp.variant_id = v.id
@@ -241,13 +238,13 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
             left join lateral (select sum(sb.qty_on_hand) as quantity from inv.stock_balances sb
                                where sb.company_id = v.company_id and sb.variant_id = v.id {stockCondition}) stock on true
             where v.company_id = {company} and not v.is_deleted and ({conditionSql}) and ({newPriceSql}) between 0 and {maximum} {filters}
-            order by p.name, p.id, {NaturalSizeOrder}
-            limit {take} offset {skip}
-            """, parameters.ToArray()).ToListAsync(cancellationToken);
+            """, parameters.ToArray());
 
-        var items = rows.Select(row => new PriceChangeRowResponse(row.ProductId, row.VariantId, row.ProductCode, row.ProductName, row.SizeCode, row.Barcode,
-            row.CategoryName, row.BrandName, row.GenderName, row.SeasonName, row.StockQuantity, row.PurchasePrice, row.CurrentSalePrice, row.CurrentPrice, row.NewPrice)).ToList();
-        return new PagedResult<PriceChangeRowResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, rows.FirstOrDefault()?.TotalCount ?? 0);
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<PreviewRow>().Ascending(row => row.ProductName).Ascending(row => row.ProductId)
+                                         .ThenByNaturalSize(row => row.SizeNumber, row => row.SizeCode).Ascending(row => row.VariantId),
+            pageRequest, row => row.TotalCount, row => new PriceChangeRowResponse(row.ProductId, row.VariantId, row.ProductCode, row.ProductName, row.SizeCode, row.Barcode,
+            row.CategoryName, row.BrandName, row.GenderName, row.SeasonName, row.StockQuantity, row.PurchasePrice, row.CurrentSalePrice, row.CurrentPrice, row.NewPrice), cancellationToken);
     }
 
     private static Guid[]? One(Guid? id) => id is { } value ? [value] : null;
@@ -288,6 +285,7 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
 
     private sealed class PreviewRow
     {
+        public decimal? SizeNumber { get; set; }
         public long TotalCount { get; set; }
         public Guid ProductId { get; set; }
         public Guid VariantId { get; set; }

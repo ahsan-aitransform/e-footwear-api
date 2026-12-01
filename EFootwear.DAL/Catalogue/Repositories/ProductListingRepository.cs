@@ -17,18 +17,26 @@ namespace EFootwear.DAL.Catalogue.Repositories;
 /// </summary>
 public sealed class ProductListingRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IProductListingRepository
 {
-    private const string NaturalSizeOrder =
-        "case when v.size_code ~ '^[0-9]+(\\.[0-9]+)?$' then v.size_code::numeric end nulls last, v.size_code";
-
     private const string PointOfSaleChannelSubquery =
         "(select ch.id from integ.channels ch where ch.company_id = v.company_id and ch.kind = 'STORE_POS' and ch.is_active order by ch.code limit 1)";
 
-    private static readonly Dictionary<string, string> VariantSortExpressions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["productName"] = "p.name", ["productCode"] = "p.code", ["barcode"] = "v.barcode", ["sizeCode"] = "v.size_code", ["unit"] = "u.name",
-        ["stock"] = "stock.quantity", ["purchasePrice"] = "vp.purchase_price", ["department"] = "d.name", ["category"] = "c.name", ["brand"] = "b.name",
-        ["gender"] = "g.name", ["season"] = "s.name", ["color"] = "col.name", ["status"] = "p.status", ["priceBand"] = "pb.min_price",
-    };
+    private static readonly SortableFields<VariantListRow> SortableVariantFields = new SortableFields<VariantListRow>()
+        .Allow("productName", row => row.ProductName)
+        .Allow("productCode", row => row.ProductCode)
+        .Allow("barcode", row => row.Barcode)
+        .Allow("sizeCode", row => row.SizeCode)
+        .AllowWithEmptyLast("unit", row => row.UnitName == null, row => row.UnitName)
+        .Allow("stock", row => row.StockQuantity)
+        .Allow("purchasePrice", row => row.PurchasePrice)
+        .Allow("salePrice", row => row.SalePrice)
+        .Allow("department", row => row.DepartmentName)
+        .Allow("category", row => row.CategoryName)
+        .AllowWithEmptyLast("brand", row => row.BrandName == null, row => row.BrandName)
+        .AllowWithEmptyLast("gender", row => row.GenderName == null, row => row.GenderName)
+        .AllowWithEmptyLast("season", row => row.SeasonName == null, row => row.SeasonName)
+        .AllowWithEmptyLast("color", row => row.ColorName == null, row => row.ColorName)
+        .Allow("status", row => row.Status)
+        .AllowWithEmptyLast("priceBand", row => row.PriceBandMinimum == null, row => row.PriceBandMinimum);
 
     public async Task<PagedResult<ProductVariantListItemResponse>> ListVariantRowsAsync(ProductListFilter filter, PageRequest pageRequest, CancellationToken cancellationToken)
     {
@@ -57,21 +65,18 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         if (pageRequest.SearchText is { } searchText)
             where.Append(" and " + BuildSearchCondition(searchText, parameters));
 
-        var orderExpression = pageRequest.SortField is { } sortField && VariantSortExpressions.TryGetValue(sortField, out var sortExpression)
-            ? $"{sortExpression} {(pageRequest.SortDirection == SortDirection.Descending ? "desc" : "asc")} nulls last, p.name, p.id, {NaturalSizeOrder}"
-            : $"p.name, p.id, {NaturalSizeOrder}";
-        if (pageRequest.SortField == "salePrice")
-            orderExpression = $"{salePrice} {(pageRequest.SortDirection == SortDirection.Descending ? "desc" : "asc")}, p.name, p.id, {NaturalSizeOrder}";
-        var take = parameters.Add(pageRequest.PageSize);
-        var skip = parameters.Add(pageRequest.SkippedItemCount);
+        var order = SortableVariantFields.Requested(pageRequest, out _)
+            .Ascending(row => row.ProductName).Ascending(row => row.ProductId)
+            .ThenByNaturalSize(row => row.SizeNumber, row => row.SizeCode).Ascending(row => row.VariantId);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<VariantListRow>($"""
+        var rows = databaseContext.Database.SqlQueryRaw<VariantListRow>($"""
             select count(*) over() as "TotalCount", p.id as "ProductId", v.id as "VariantId", p.code as "ProductCode", v.barcode as "Barcode",
                    p.name as "ProductName", p.name_ur as "ProductNameUrdu", u.name as "UnitName", v.size_code as "SizeCode", col.name as "ColorName",
                    coalesce(stock.quantity, 0) as "StockQuantity", vp.purchase_price as "PurchasePrice", {salePrice} as "SalePrice",
                    {discountPercent} as "DiscountPercent", {discountAmount} as "DiscountAmount",
-                   d.name as "DepartmentName", c.name as "CategoryName", b.name as "BrandName", g.name as "GenderName", s.name as "SeasonName", v.status as "Status",
-                   pb.name as "PriceBandName"
+                   d.name as "DepartmentName", c.name as "CategoryName", b.name as "BrandName", g.name as "GenderName", s.name as "SeasonName",
+                   case when p.status = 'ACTIVE' then v.status else p.status end as "Status",
+                   pb.name as "PriceBandName", pb.min_price as "PriceBandMinimum", {NaturalSizeSql.NumberColumn}
             from catalog.variants v
             join catalog.products p on p.company_id = v.company_id and p.id = v.product_id
             join catalog.variant_prices vp on vp.company_id = v.company_id and vp.variant_id = v.id
@@ -88,12 +93,9 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             left join lateral (select sum(sb.qty_on_hand) as quantity from inv.stock_balances sb
                                where sb.company_id = v.company_id and sb.variant_id = v.id {stockStoreCondition}) stock on true
             where {where}
-            order by {orderExpression}
-            limit {take} offset {skip}
-            """, parameters.ToArray()).ToListAsync(cancellationToken);
+            """, parameters.ToArray());
 
-        var items = rows.Select(ToResponse).ToList();
-        return new PagedResult<ProductVariantListItemResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, rows.FirstOrDefault()?.TotalCount ?? 0);
+        return await rows.ToCursorPageAsync(order, pageRequest, row => row.TotalCount, ToResponse, cancellationToken);
     }
 
     public async Task<VariantPriceLookupResponse?> FindPriceLookupAsync(string barcode, Guid? storeId, CancellationToken cancellationToken)
@@ -194,12 +196,11 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             search = $"and (p.name ilike {pattern} escape '\\' or p.code ilike {pattern} escape '\\' or v.barcode ilike {pattern} escape '\\')";
         }
         var band = filter.PriceBandId is { } priceBandId ? "and " + PriceBandSql.IsInAny(parameters.Add(new[] { priceBandId })) : "";
-        var take = parameters.Add(pageRequest.PageSize);
-        var skip = parameters.Add(pageRequest.SkippedItemCount);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<StockByStoreRow>($"""
+        var rows = databaseContext.Database.SqlQueryRaw<StockByStoreRow>($"""
             select count(*) over() as "TotalCount", p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", st.id as "StoreId", st.name as "StoreName",
-                   v.size_code as "SizeCode", v.barcode as "Barcode", sb.qty_on_hand as "StockQuantity", pb.name as "PriceBandName"
+                   v.size_code as "SizeCode", v.barcode as "Barcode", sb.qty_on_hand as "StockQuantity", pb.name as "PriceBandName",
+                   v.id as "VariantId", {NaturalSizeSql.NumberColumn}
             from inv.stock_balances sb
             join catalog.variants v on v.company_id = sb.company_id and v.id = sb.variant_id and not v.is_deleted
             join catalog.products p on p.company_id = v.company_id and p.id = v.product_id and not p.is_deleted
@@ -207,12 +208,13 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             left join catalog.variant_prices vp on vp.company_id = v.company_id and vp.variant_id = v.id
             {PriceBandSql.Join}
             where sb.company_id = {company} and sb.qty_on_hand > 0 and core.store_allowed(sb.store_id) {search} {band}
-            order by p.name, p.id, st.name, {NaturalSizeOrder}
-            limit {take} offset {skip}
-            """, parameters.ToArray()).ToListAsync(cancellationToken);
-        var items = rows.Select(row => new ProductStockByStoreRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName,
-                                                                          row.SizeCode, row.Barcode, row.StockQuantity, row.PriceBandName)).ToList();
-        return new PagedResult<ProductStockByStoreRowResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, rows.FirstOrDefault()?.TotalCount ?? 0);
+            """, parameters.ToArray());
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<StockByStoreRow>().Ascending(row => row.ProductName).Ascending(row => row.ProductId).Ascending(row => row.StoreName)
+                                              .ThenByNaturalSize(row => row.SizeNumber, row => row.SizeCode).Ascending(row => row.VariantId)
+                                              .Ascending(row => row.StoreId),
+            pageRequest, row => row.TotalCount, row => new ProductStockByStoreRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName,
+                                                                          row.SizeCode, row.Barcode, row.StockQuantity, row.PriceBandName), cancellationToken);
     }
 
     public async Task<PagedResult<ProductReportRowResponse>> ListProductReportAsync(ProductReportFilter filter, PageRequest pageRequest, CancellationToken cancellationToken)
@@ -231,10 +233,8 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             var pattern = parameters.Add(LikePattern.Contains(searchText));
             where.Append($" and (p.name ilike {pattern} escape '\\' or p.code ilike {pattern} escape '\\')");
         }
-        var take = parameters.Add(pageRequest.PageSize);
-        var skip = parameters.Add(pageRequest.SkippedItemCount);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<ProductReportRow>($"""
+        var rows = databaseContext.Database.SqlQueryRaw<ProductReportRow>($"""
             select count(*) over() as "TotalCount", p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName",
                    max(vp.purchase_price) as "PurchasePrice", max(coalesce(so.sale_price, vp.sale_price)) as "SalePrice",
                    b.name as "BrandName", s.name as "SeasonName",
@@ -254,12 +254,12 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             left join master.seasons s on s.company_id = p.company_id and s.id = p.season_id
             where {where}
             group by p.company_id, p.id, p.code, p.name, b.name, s.name, st.id, st.name
-            order by p.name, p.id, st.name
-            limit {take} offset {skip}
-            """, parameters.ToArray()).ToListAsync(cancellationToken);
-        var items = rows.Select(row => new ProductReportRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.PurchasePrice, row.SalePrice, row.BrandName,
-                                                                    row.SeasonName, row.ColorName, row.StoreId, row.StoreName, row.StockQuantity, row.PriceBandName)).ToList();
-        return new PagedResult<ProductReportRowResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, rows.FirstOrDefault()?.TotalCount ?? 0);
+            """, parameters.ToArray());
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<ProductReportRow>().Ascending(row => row.ProductName).Ascending(row => row.ProductId).Ascending(row => row.StoreName)
+                                               .Ascending(row => row.StoreId),
+            pageRequest, row => row.TotalCount, row => new ProductReportRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.PurchasePrice, row.SalePrice, row.BrandName,
+                                                                    row.SeasonName, row.ColorName, row.StoreId, row.StoreName, row.StockQuantity, row.PriceBandName), cancellationToken);
     }
 
     public async Task<BarcodeLabelData?> FindLabelDataAsync(Guid variantId, Guid? storeId, CancellationToken cancellationToken)
@@ -307,6 +307,8 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
 
     private sealed class VariantListRow
     {
+        public decimal? SizeNumber { get; set; }
+        public decimal? PriceBandMinimum { get; set; }
         public string? PriceBandName { get; set; }
         public long TotalCount { get; set; }
         public Guid ProductId { get; set; }
@@ -353,6 +355,8 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
 
     private sealed class StockByStoreRow
     {
+        public decimal? SizeNumber { get; set; }
+        public Guid VariantId { get; set; }
         public string? PriceBandName { get; set; }
         public long TotalCount { get; set; }
         public Guid ProductId { get; set; }

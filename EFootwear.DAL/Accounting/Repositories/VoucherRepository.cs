@@ -17,15 +17,13 @@ namespace EFootwear.DAL.Accounting.Repositories;
 /// </summary>
 public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IVoucherRepository
 {
-    private static readonly IReadOnlyDictionary<string, string> SortableColumns = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-    {
-        ["date"] = "v.voucher_date",
-        ["number"] = "v.voucher_no",
-        ["amount"] = "v.amount",
-        ["type"] = "v.voucher_type",
-        ["store"] = "s.name",
-        ["status"] = "v.status",
-    };
+    private static readonly SortableFields<VoucherListRow> SortableVoucherFields = new SortableFields<VoucherListRow>()
+        .Allow("date", row => row.VoucherDate)
+        .Allow("number", row => row.VoucherNumber)
+        .Allow("amount", row => row.Amount)
+        .Allow("type", row => row.VoucherTypeCode)
+        .Allow("store", row => row.StoreName)
+        .Allow("status", row => row.StatusCode);
 
     // Shared FROM and WHERE of the list, the count and the report. Parameters: 0 company, 1 type, 2 store, 3 from, 4 to, 5 status, 6 customer,
     // 7 vendor, 8 staff, 9 search text (exact voucher number), 10 search pattern. Every optional filter is cast so PostgreSQL can type a null.
@@ -168,17 +166,12 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
             .SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<VoucherListItemResponse>.Empty(pageRequest);
 
-        var direction = pageRequest.SortDirection == SortDirection.Descending ? "desc" : "asc";
-        var primaryOrder = pageRequest.SortField is { } sortField && SortableColumns.TryGetValue(sortField, out var column)
-            ? $"{column} {direction}, " : "";
-        var parameters = filterParameters.Concat(new object?[] { pageRequest.PageSize, pageRequest.SkippedItemCount }).ToArray();
+        var order = SortableVoucherFields.Requested(pageRequest, out _)
+            .Descending(row => row.VoucherDate).Descending(row => row.VoucherNumber).Ascending(row => row.Id);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<VoucherListRow>($$"""
-            select {{VoucherListColumns}} {{VoucherFilterFromAndWhere}}
-             order by {{primaryOrder}}v.voucher_date desc, v.voucher_no desc, v.id
-             limit {11} offset {12}
-            """, parameters).ToListAsync(cancellationToken);
-        return new PagedResult<VoucherListItemResponse>(rows.Select(ToListItem).ToList(), pageRequest.PageNumber, pageRequest.PageSize, totalCount);
+        return await databaseContext.Database
+            .SqlQueryRaw<VoucherListRow>($"select {VoucherListColumns} {VoucherFilterFromAndWhere}", filterParameters)
+            .ToCursorPageAsync(order, pageRequest, totalCount, ToListItem, cancellationToken);
     }
 
     public async Task<VoucherReportResponse> BuildReportAsync(VoucherSearchFilter filter, int rowLimit, CancellationToken cancellationToken)

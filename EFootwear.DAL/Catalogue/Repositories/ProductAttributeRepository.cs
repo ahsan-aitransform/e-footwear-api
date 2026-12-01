@@ -4,6 +4,7 @@ using EFootwear.BLL.Catalogue.Contracts;
 using EFootwear.BLL.Common;
 using EFootwear.DAL.Persistence;
 using EFootwear.Domain.Catalogue;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Catalogue.Repositories;
@@ -34,10 +35,8 @@ public sealed class ProductAttributeRepository(DatabaseSession databaseSession, 
         var condition = fieldType == ProductAttributeFieldCodes.Color
             ? $"exists (select 1 from catalog.variants cv where cv.company_id = p.company_id and cv.product_id = p.id and not cv.is_deleted and cv.color_id = {oldValue})"
             : $"p.{ProductColumnByField[fieldType]} = {oldValue}";
-        var take = parameters.Add(pageRequest.PageSize);
-        var skip = parameters.Add(pageRequest.SkippedItemCount);
 
-        var rows = await databaseContext.Database.SqlQueryRaw<AttributeRow>($"""
+        var rows = databaseContext.Database.SqlQueryRaw<AttributeRow>($"""
             select count(*) over() as "TotalCount", p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", u.name as "UnitName", b.name as "BrandName",
                    c.name as "CategoryName", g.name as "GenderName", s.name as "SeasonName",
                    (select string_agg(distinct col.name, ', ' order by col.name) from catalog.variants v
@@ -50,12 +49,11 @@ public sealed class ProductAttributeRepository(DatabaseSession databaseSession, 
             left join master.genders g on g.company_id = p.company_id and g.id = p.gender_id
             left join master.seasons s on s.company_id = p.company_id and s.id = p.season_id
             where p.company_id = {company} and not p.is_deleted and {condition}
-            order by p.name, p.id
-            limit {take} offset {skip}
-            """, parameters.ToArray()).ToListAsync(cancellationToken);
-        var items = rows.Select(row => new ProductAttributeRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.UnitName, row.BrandName,
-                                                                       row.CategoryName, row.GenderName, row.SeasonName, row.ColorName)).ToList();
-        return new PagedResult<ProductAttributeRowResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, rows.FirstOrDefault()?.TotalCount ?? 0);
+            """, parameters.ToArray());
+        return await rows.ToCursorPageAsync(
+            new CursorOrder<AttributeRow>().Ascending(row => row.ProductName).Ascending(row => row.ProductId),
+            pageRequest, row => row.TotalCount, row => new ProductAttributeRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.UnitName, row.BrandName,
+                                                                       row.CategoryName, row.GenderName, row.SeasonName, row.ColorName), cancellationToken);
     }
 
     public async Task<(int ChangedCount, IReadOnlyList<string> SkippedProducts)> ApplyAsync(string fieldType, Guid oldValueId, Guid newValueId, CancellationToken cancellationToken)

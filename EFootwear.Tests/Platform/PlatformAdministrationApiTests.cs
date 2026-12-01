@@ -150,7 +150,7 @@ public class PlatformAdministrationApiTests(ApiTestEnvironment environment)
         Assert.All(items, item => Assert.False(string.IsNullOrEmpty(item.GetProperty("administratorUsername").GetString())));
 
         var firstPage = await (await scenario.PlatformClient.GetAsync(
-            SettingsUrls.PlatformAuditLog($"?companyId={scenario.Company.CompanyId}&page=1&pageSize=1"))).ReadSuccessJsonAsync();
+            SettingsUrls.PlatformAuditLog($"?companyId={scenario.Company.CompanyId}&pageSize=1"))).ReadSuccessJsonAsync();
         Assert.Equal(1, firstPage.GetProperty("items").GetArrayLength());
         Assert.Equal(4, firstPage.GetProperty("totalCount").GetInt64());
 

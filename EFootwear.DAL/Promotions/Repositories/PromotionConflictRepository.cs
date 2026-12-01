@@ -3,6 +3,8 @@ using EFootwear.BLL.Common;
 using EFootwear.BLL.Promotions.Abstractions;
 using EFootwear.BLL.Promotions.Contracts;
 using EFootwear.DAL.Persistence;
+using EFootwear.DAL.Catalogue;
+using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Promotions.Repositories;
@@ -17,9 +19,10 @@ public sealed class PromotionConflictRepository(DatabaseSession databaseSession,
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
-        var groupRows = await databaseContext.Database.SqlQueryRaw<GroupRow>("""
+        var groups = await databaseContext.Database.SqlQueryRaw<GroupRow>($$"""
             select count(*) over() as "TotalCount", g.id as "GroupId", g.store_id as "StoreId", s.name as "StoreName", g.variant_id as "VariantId",
-                   v.barcode as "Barcode", p.name as "ProductName", v.size_code as "SizeCode", coalesce(ep.list_price, 0) as "ListPrice"
+                   v.barcode as "Barcode", p.name as "ProductName", v.size_code as "SizeCode", coalesce(ep.list_price, 0) as "ListPrice",
+                   {{NaturalSizeSql.NumberColumn}}
               from promo.conflict_groups g
               join core.stores s on s.company_id = g.company_id and s.id = g.store_id
               join catalog.variants v on v.company_id = g.company_id and v.id = g.variant_id
@@ -28,10 +31,12 @@ public sealed class PromotionConflictRepository(DatabaseSession databaseSession,
              where g.company_id = {0} and g.status = 'OPEN'
                and (cast({1} as uuid) is null or g.store_id = cast({1} as uuid))
                and (cast({2} as boolean) or g.store_id = any(cast({3} as uuid[])))
-             order by p.name, case when v.size_code ~ '^[0-9]+(\.[0-9]+)?$' then v.size_code::numeric end nulls last, v.size_code, g.id
-             limit {4} offset {5}
-            """, companyId, storeId, currentUser.HasAccessToAllStores, currentUser.AssignedStoreIds.ToArray(), pageRequest.PageSize, pageRequest.SkippedItemCount)
-            .ToListAsync(cancellationToken);
+            """, companyId, storeId, currentUser.HasAccessToAllStores, currentUser.AssignedStoreIds.ToArray())
+            .ToCursorPageAsync(
+                new CursorOrder<GroupRow>().Ascending(row => row.ProductName).ThenByNaturalSize(row => row.SizeNumber, row => row.SizeCode)
+                                           .Ascending(row => row.GroupId),
+                pageRequest, row => row.TotalCount, row => row, cancellationToken);
+        var groupRows = groups.Items;
         if (groupRows.Count == 0) return PagedResult<PromotionConflictResponse>.Empty(pageRequest);
 
         var groupIds = groupRows.Select(row => row.GroupId).ToArray();
@@ -48,7 +53,7 @@ public sealed class PromotionConflictRepository(DatabaseSession databaseSession,
         var items = groupRows.Select(row => new PromotionConflictResponse(
             row.GroupId, row.StoreId, row.StoreName, row.VariantId, row.Barcode, row.ProductName, row.SizeCode, row.ListPrice,
             candidatesByGroup[row.GroupId].Select(candidate => new PromotionConflictCandidateResponse(candidate.RuleId, candidate.RuleName, candidate.KindCode, candidate.SalePrice, candidate.DiscountPercent)).ToList())).ToList();
-        return new PagedResult<PromotionConflictResponse>(items, pageRequest.PageNumber, pageRequest.PageSize, groupRows[0].TotalCount);
+        return groups.WithItems(items);
     }
 
     public async Task<IReadOnlyList<Guid>?> FindOpenGroupCandidateIdsAsync(Guid groupId, CancellationToken cancellationToken)
@@ -87,6 +92,7 @@ public sealed class PromotionConflictRepository(DatabaseSession databaseSession,
         public string ProductName { get; set; } = "";
         public string SizeCode { get; set; } = "";
         public long ListPrice { get; set; }
+        public decimal? SizeNumber { get; set; }
     }
 
     private sealed class CandidateRow

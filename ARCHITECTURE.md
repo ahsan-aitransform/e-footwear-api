@@ -124,8 +124,12 @@ Test names are sentences: `A_company_token_is_refused_on_every_platform_endpoint
   Result classes are private nested classes with property names matching the quoted aliases.
 * **Lists** take a `PageRequest`, return `PagedResult<T>`, and sort through a `SortableFields<TEntity>` map (a client can only sort by fields you allow).
   A controller binds the query string with `[FromQuery] PageQuery pageQuery` (API layer, `Binding/PageQuery.cs`) and calls `pageQuery.ToPageRequest()`. The frontend sends
-  `?pageNumber=&pageSize=&sortField=&sortDirection=Ascending|Descending&searchText=`; the short spelling `?page=&sort=-field&search=` works too. The answer serializes as
-  `{ items, page, pageSize, totalCount, totalPageCount }`. See `UserActivityController` for a complete example.
+  `?cursor=&pageSize=&sortField=&sortDirection=Ascending|Descending&searchText=`; the short spelling `?cursor=&sort=-field&search=` works too. The answer serializes as
+  `{ items, pageSize, totalCount, nextCursor }`. See `UserActivityController` for a complete example.
+* **Paging is cursor (keyset) paging, never skip-and-take.** A repository describes its order with `CursorOrder<TRow>` (the last key must be unique) and calls
+  `ToCursorPageAsync`. Raw SQL for a list is written without `ORDER BY`, `LIMIT` and `OFFSET`; every sort key must be a column of the row class. The first
+  request has no `cursor`; each further page is asked for with the `nextCursor` of the page before it, with the same filters and order (`null` on the last page).
+  A cursor of another order is refused.
 * Never `SaveChanges` outside the unit of work; `CommitAsync` saves and commits.
 * Time: inject `IDateTimeProvider`; all business timestamps are UTC (`timestamptz`).
 

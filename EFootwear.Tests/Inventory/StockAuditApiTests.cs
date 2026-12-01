@@ -112,6 +112,19 @@ public class StockAuditApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task The_audit_list_shows_every_audit_once_when_read_page_by_page()
+    {
+        var (scenario, _, _) = await NewShopAsync();
+        for (var index = 0; index < 3; index++) await CreateAuditAsync(scenario.OwnerClient, scenario.FirstStoreId);
+
+        var wholeList = (await GetJsonAsync(scenario.OwnerClient, AuditsUrl)).GetProperty("items").EnumerateArray()
+            .Select(item => item.GetProperty("id").GetGuid()).ToList();
+
+        Assert.Equal(3, wholeList.Count);
+        Assert.Equal(wholeList, await ListIdsPageByPageAsync(scenario.OwnerClient, AuditsUrl));
+    }
+
+    [Fact]
     public async Task An_audit_can_be_deleted_only_while_it_is_being_counted()
     {
         var (scenario, _, item) = await NewShopAsync();
