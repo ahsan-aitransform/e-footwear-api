@@ -244,17 +244,26 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
         var auditType = InventoryDocumentTypeCodes.Audit;
         var header = await databaseContext.Database.SqlQuery<AuditHeaderRow>($"""
             select d.id as "Id", d.store_id as "StoreId", s.name as "StoreName", d.doc_no as "DocumentNumber", d.doc_date as "DocumentDate", d.status as "StatusCode",
-                   d.reason as "Note", coalesce(e.includes_unscanned_items, false) as "IncludesUnscannedItems", d.posted_at as "PostedAt"
+                   d.reason as "Note", coalesce(e.includes_unscanned_items, false) as "IncludesUnscannedItems", d.posted_at as "PostedAt",
+                   latest.event_type as "LatestEventType", coalesce(latest.includes_unscanned_items, false) as "LatestEventIncludesUnscannedItems",
+                   latest.note as "LatestEventNote", latest.created_at as "LatestEventAt", latest.full_name as "LatestEventByName"
               from inv.documents d
               join core.stores s on s.company_id = d.company_id and s.id = d.store_id
               left join inv.document_extras e on e.company_id = d.company_id and e.document_id = d.id
+              left join lateral (select a.event_type, a.includes_unscanned_items, a.note, a.created_at, u.full_name
+                                   from inv.stock_audit_approval_events a
+                                   left join sec.users u on u.company_id = a.company_id and u.id = a.created_by
+                                  where a.company_id = d.company_id and a.document_id = d.id
+                                  order by a.created_at desc, a.id desc limit 1) latest on true
              where d.company_id = {companyId} and d.id = {auditId} and d.doc_type = {auditType} and not d.is_deleted
             """).SingleOrDefaultAsync(cancellationToken);
         if (header is null) return null;
 
         var isDraft = header.StatusCode == InventoryDocumentStatusCodes.Draft;
+        var isPending = header.StatusCode == InventoryDocumentStatusCodes.PendingApproval;
         var isPosted = header.StatusCode == InventoryDocumentStatusCodes.Posted;
-        var includeUnscannedStock = isDraft && includeUnscannedItems;
+        // While it waits for the owner the audit shows what approval was asked for; while it is counted the screen chooses.
+        var includeUnscannedStock = isPending ? header.LatestEventIncludesUnscannedItems : isDraft && includeUnscannedItems;
         var storeId = header.StoreId;
         // While counting, the book quantity is the stock now. After posting it is the quantity the posting used (kept on the variance lines; a size without a
         // variance line was counted exactly).
@@ -301,7 +310,9 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
         var summary = new StockAuditSummaryResponse(scannedLines.Count, lines.Count(line => line.DifferenceQuantity > 0), lines.Count(line => line.DifferenceQuantity < 0),
             scannedLines.Count(line => line.DifferenceQuantity == 0), lines.Sum(line => line.DifferenceAmount));
         return new StockAuditResponse(header.Id, header.StoreId, header.StoreName, header.DocumentNumber, header.DocumentDate, header.StatusCode, header.Note,
-            header.IncludesUnscannedItems || includeUnscannedStock, header.PostedAt, summary, lines);
+            header.IncludesUnscannedItems || includeUnscannedStock, header.PostedAt, summary, lines,
+            isPending ? header.LatestEventByName : null, isPending ? header.LatestEventAt : null,
+            isDraft && header.LatestEventType == "SENT_BACK" ? header.LatestEventNote : null);
     }
 
     public async Task<PagedResult<StockAuditListItemResponse>> SearchAuditsAsync(StockAuditSearchFilter filter, PageRequest pageRequest, CancellationToken cancellationToken)

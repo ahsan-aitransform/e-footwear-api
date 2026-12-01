@@ -138,6 +138,57 @@ public class StockAuditApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task A_counter_asks_for_approval_and_only_the_owner_sends_the_audit_back_or_approves_it()
+    {
+        var (scenario, _, item) = await NewShopAsync();
+        // a store manager with everything the role gives: counting, but not approving
+        var managerUser = await environment.Scenarios.CreateUserAsync(scenario.OwnerClient, null, RoleCodes.StoreManager, [scenario.FirstStoreId]);
+        var manager = await environment.Scenarios.SignInAsync(managerUser.Email, managerUser.TemporaryPassword);
+        var auditId = (await CreateAuditAsync(manager, scenario.FirstStoreId)).GetProperty("id").GetGuid();
+        object request = new { includeUnscannedItems = false };
+
+        Assert.False((await manager.PostAsJsonAsync($"{AuditUrl(auditId)}/approval-request", request)).IsSuccessStatusCode);   // nothing counted yet
+        await ScanAuditAsync(manager, auditId, item.Barcode, 7);
+        var asked = await OwnerCompanyScenario.PostJsonAsync(manager, $"{AuditUrl(auditId)}/approval-request", request);
+        await OwnerCompanyScenario.PostJsonAsync(manager, $"{AuditUrl(auditId)}/approval-request", request);
+
+        Assert.Equal("PENDING_APPROVAL", asked.GetProperty("statusCode").GetString());
+        Assert.NotNull(asked.GetProperty("approvalRequestedByName").GetString());
+        Assert.Equal(10, await StockAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
+        Assert.Equal(HttpStatusCode.Conflict, (await manager.PostAsJsonAsync($"{AuditUrl(auditId)}/scans", new { barcode = item.Barcode, quantity = 1, deviceScanId = Guid.NewGuid() })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await scenario.OwnerClient.DeleteAsync(AuditUrl(auditId))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync($"{AuditUrl(auditId)}/post", request)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync($"{AuditUrl(auditId)}/send-back", new { reason = "No" })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PostAsJsonAsync($"{AuditUrl(auditId)}/send-back", new { reason = " " })).StatusCode);
+        var returned = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, $"{AuditUrl(auditId)}/send-back", new { reason = "Count shelf two again" });
+        Assert.Equal("DRAFT", returned.GetProperty("statusCode").GetString());
+        Assert.Equal("Count shelf two again", returned.GetProperty("sentBackReason").GetString());
+
+        await ScanAuditAsync(manager, auditId, item.Barcode, 1);
+        await OwnerCompanyScenario.PostJsonAsync(manager, $"{AuditUrl(auditId)}/approval-request", request);
+        var approved = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, $"{AuditUrl(auditId)}/post", request);
+
+        Assert.Equal("POSTED", approved.GetProperty("statusCode").GetString());
+        Assert.Equal(8, await StockAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
+        Assert.Equal(4, await environment.Database.QueryScalarAsOwnerAsync<long>("select count(*) from inv.stock_audit_approval_events where company_id = $1", scenario.CompanyId));
+    }
+
+    [Fact]
+    public async Task The_owner_approves_what_was_asked_for_including_the_sizes_that_were_not_scanned()
+    {
+        var (scenario, _, item) = await NewShopAsync();
+        var auditId = (await CreateAuditAsync(scenario.OwnerClient, scenario.FirstStoreId)).GetProperty("id").GetGuid();
+
+        var asked = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, $"{AuditUrl(auditId)}/approval-request", new { includeUnscannedItems = true });
+        Assert.Equal(-10, asked.GetProperty("lines")[0].GetProperty("differenceQuantity").GetDecimal());
+        // the approval does not change what was asked for
+        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, $"{AuditUrl(auditId)}/post", new { includeUnscannedItems = false });
+
+        Assert.Equal(0, await StockAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
+    }
+
+    [Fact]
     public async Task The_permission_matrix_and_the_store_and_company_isolation_of_audits()
     {
         var (scenario, _, item) = await NewShopAsync();

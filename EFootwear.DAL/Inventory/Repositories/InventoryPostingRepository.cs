@@ -75,6 +75,22 @@ public sealed class InventoryPostingRepository(DatabaseSession databaseSession, 
             """).SingleAsync(cancellationToken));
     }
 
+    public async Task RequestAuditApprovalAsync(Guid auditId, bool includeUnscannedItems, CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+        var companyId = currentUser.CompanyId;
+        await RunAsync(async () => await databaseContext.Database.ExecuteSqlAsync(
+            $"select inv.request_stock_audit_approval({companyId}, {auditId}, {includeUnscannedItems})", cancellationToken));
+    }
+
+    public async Task SendBackAuditAsync(Guid auditId, string reason, CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+        var companyId = currentUser.CompanyId;
+        await RunAsync(async () => await databaseContext.Database.ExecuteSqlAsync(
+            $"select inv.send_back_stock_audit({companyId}, {auditId}, {reason})", cancellationToken));
+    }
+
     public async Task CancelAuditAsync(Guid auditId, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);

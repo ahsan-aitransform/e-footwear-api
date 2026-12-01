@@ -51,7 +51,21 @@ public sealed class StockAuditsController(StockAuditService stockAuditService) :
     public async Task<ActionResult<StockAuditScanResultResponse>> RecordScan(Guid auditId, RecordStockAuditScanRequest request, CancellationToken cancellationToken) =>
         Ok(await stockAuditService.RecordScanAsync(auditId, request, cancellationToken));
 
-    /// <summary>"Adjust Stock": posts the differences of the count.</summary>
+    /// <summary>The counter asks the company owner to approve the audit; counting stops until it is approved or sent back.</summary>
+    [HttpPost(ApiRoutes.Inventory.StockAuditApprovalRequest)]
+    [RequirePermission(PermissionCodes.Invoice.StockAudit.Edit)]
+    [RequirePermission(PermissionCodes.RestrictedOperations.Stock.StockAudit)]
+    public async Task<ActionResult<StockAuditResponse>> RequestApproval(Guid auditId, RequestStockAuditApprovalRequest request, CancellationToken cancellationToken) =>
+        Ok(await stockAuditService.RequestApprovalAsync(auditId, request, cancellationToken));
+
+    /// <summary>The company owner returns the audit to be counted again.</summary>
+    [HttpPost(ApiRoutes.Inventory.StockAuditSendBack)]
+    [RequirePermission(PermissionCodes.Invoice.StockAudit.Approve)]
+    [RequirePermission(PermissionCodes.RestrictedOperations.Stock.StockAudit)]
+    public async Task<ActionResult<StockAuditResponse>> SendBack(Guid auditId, SendBackStockAuditRequest request, CancellationToken cancellationToken) =>
+        Ok(await stockAuditService.SendBackAsync(auditId, request, cancellationToken));
+
+    /// <summary>"Adjust Stock": the company owner approves the audit and the differences of the count are posted.</summary>
     [HttpPost(ApiRoutes.Inventory.StockAuditPost)]
     [RequirePermission(PermissionCodes.Invoice.StockAudit.Approve)]
     [RequirePermission(PermissionCodes.RestrictedOperations.Stock.StockAudit)]

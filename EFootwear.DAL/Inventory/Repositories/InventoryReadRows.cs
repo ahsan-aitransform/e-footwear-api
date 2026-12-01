@@ -84,6 +84,11 @@ internal sealed class AuditHeaderRow
     public string? Note { get; set; }
     public bool IncludesUnscannedItems { get; set; }
     public DateTimeOffset? PostedAt { get; set; }
+    public string? LatestEventType { get; set; }
+    public bool LatestEventIncludesUnscannedItems { get; set; }
+    public string? LatestEventNote { get; set; }
+    public DateTimeOffset? LatestEventAt { get; set; }
+    public string? LatestEventByName { get; set; }
 }
 
 internal sealed class AuditListRow

@@ -23,6 +23,10 @@ public interface IInventoryPostingRepository
 
     Task<Guid> PostAuditAsync(Guid auditId, bool includeUnscannedItems, CancellationToken cancellationToken);
 
+    Task RequestAuditApprovalAsync(Guid auditId, bool includeUnscannedItems, CancellationToken cancellationToken);
+
+    Task SendBackAuditAsync(Guid auditId, string reason, CancellationToken cancellationToken);
+
     Task CancelAuditAsync(Guid auditId, CancellationToken cancellationToken);
 
     Task<Guid> RequestClaimAsync(Guid storeId, DateOnly claimDate, Guid clientTransactionId, Guid variantId, decimal quantity, string reasonCode, string? note, CancellationToken cancellationToken);

@@ -10,6 +10,12 @@ public sealed record StockAuditScanResultResponse(Guid VariantId, string Product
 /// <summary>"Adjust Stock" of the audit report. IncludeUnscannedItems books zero for sizes with stock that were not scanned ("Add Non-Scanned Items").</summary>
 public sealed record PostStockAuditRequest(bool IncludeUnscannedItems);
 
+/// <summary>The counter asks the company owner to approve the audit. IncludeUnscannedItems is approved as asked.</summary>
+public sealed record RequestStockAuditApprovalRequest(bool IncludeUnscannedItems);
+
+/// <summary>The owner returns an audit to be counted again, saying why.</summary>
+public sealed record SendBackStockAuditRequest(string? Reason);
+
 public sealed record StockAuditLineResponse(
     Guid VariantId,
     string Barcode,
@@ -29,7 +35,10 @@ public sealed record StockAuditLineResponse(
 
 public sealed record StockAuditSummaryResponse(int CountedItemCount, int MoreItemCount, int LessItemCount, int MatchedItemCount, long DifferenceAmount);
 
-/// <summary>The audit with its comparison. While the audit is being counted the book quantity is the stock now; after posting it is the quantity the posting used.</summary>
+/// <summary>
+/// The audit with its comparison. Until it is posted the book quantity is the stock now; after posting it is the quantity the posting used. The
+/// approval fields are filled while the audit waits for the owner; <paramref name="SentBackReason"/> while it is counted again after being sent back.
+/// </summary>
 public sealed record StockAuditResponse(
     Guid Id,
     Guid StoreId,
@@ -41,7 +50,10 @@ public sealed record StockAuditResponse(
     bool IncludesUnscannedItems,
     DateTimeOffset? PostedAt,
     StockAuditSummaryResponse Summary,
-    IReadOnlyList<StockAuditLineResponse> Lines);
+    IReadOnlyList<StockAuditLineResponse> Lines,
+    string? ApprovalRequestedByName,
+    DateTimeOffset? ApprovalRequestedAt,
+    string? SentBackReason);
 
 public sealed record StockAuditListItemResponse(
     Guid Id,

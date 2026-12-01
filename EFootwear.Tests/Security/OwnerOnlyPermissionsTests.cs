@@ -19,6 +19,7 @@ public class OwnerOnlyPermissionsTests
     [InlineData("PRODUCTS.PRICE_BANDS.EDIT")]
     [InlineData("SETTINGS.SPECIAL_OFFERS.ADD")]
     [InlineData("PROMOTIONS.PROMOTION_CONFLICT_RESOLUTION.APPROVE")]
+    [InlineData("INVOICE.STOCK_AUDIT.APPROVE")]
     public void An_owner_only_permission_cannot_be_granted(string permissionCode)
     {
         Assert.True(OwnerOnlyPermissions.Contains(permissionCode));

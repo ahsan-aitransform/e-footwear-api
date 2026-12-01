@@ -505,6 +505,8 @@ public static class ApiRoutes
         public const string StockAuditById = StockAudits + "/{auditId:guid}";
         public const string StockAuditScans = StockAuditById + "/scans";
         public const string StockAuditPost = StockAuditById + "/post";
+        public const string StockAuditApprovalRequest = StockAuditById + "/approval-request";
+        public const string StockAuditSendBack = StockAuditById + "/send-back";
 
         public const string ProductClaims = "product-claims";
         public const string ProductClaimItemByBarcode = ProductClaims + "/" + ItemByBarcodeTail;

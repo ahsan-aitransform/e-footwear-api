@@ -9,9 +9,10 @@ using Microsoft.Extensions.Logging;
 namespace EFootwear.BLL.Inventory.Services;
 
 /// <summary>
-/// Stock Audit (docx 5.12 and 8.24): a count by scanning, compared with the books, then "Adjust Stock" posts the differences. The count lives in its own
-/// scan list, so scanning never touches stock. "Delete" is allowed only while the audit is still being counted. Not decided and not enforced: who may post an
-/// audit, a tolerance, whether stock may be sold while an audit is open.
+/// Stock Audit (docx 5.12 and 8.24): a count by scanning, compared with the books. The counter asks for approval; only the company owner posts the
+/// differences ("Adjust Stock") or sends the audit back (migration 1513). The count lives in its own scan list, so scanning never touches stock.
+/// "Delete" is allowed only while the audit is still being counted. Not decided and not enforced: a tolerance, whether stock may be sold while an
+/// audit is open.
 /// </summary>
 public sealed class StockAuditService(
     IInventoryPostingRepository postingRepository,
@@ -42,7 +43,7 @@ public sealed class StockAuditService(
             throw new DomainException(ErrorKind.Validation, $"Scan between 1 and {InventoryRules.MaximumPiecesPerAuditScan} pieces at a time (a correction is a negative number).");
         var audit = await FindAuditHeaderAsync(auditId, cancellationToken);
         if (audit.StatusCode != InventoryDocumentStatusCodes.Draft)
-            throw new DomainException(ErrorKind.Conflict, $"Audit {audit.DocumentNumber} is {audit.StatusCode.ToLowerInvariant()}: only an audit that is still being counted accepts scans.");
+            throw new DomainException(ErrorKind.Conflict, $"Audit {audit.DocumentNumber} is {Describe(audit.StatusCode)}: only an audit that is still being counted accepts scans.");
 
         barcode = await readRepository.FindStoredBarcodeAsync(barcode, cancellationToken);   // the database function compares exactly
         var outcome = await postingRepository.RecordAuditScanAsync(auditId, barcode, request.Quantity, request.DeviceScanId, cancellationToken);
@@ -65,11 +66,37 @@ public sealed class StockAuditService(
         return await GetAsync(auditId, includeUnscannedItems: false, cancellationToken);
     }
 
+    public async Task<StockAuditResponse> RequestApprovalAsync(Guid auditId, RequestStockAuditApprovalRequest request, CancellationToken cancellationToken)
+    {
+        var audit = await FindAuditHeaderAsync(auditId, cancellationToken);
+        if (audit.StatusCode is not (InventoryDocumentStatusCodes.Draft or InventoryDocumentStatusCodes.PendingApproval))
+            throw new DomainException(ErrorKind.Conflict, $"Audit {audit.DocumentNumber} is {Describe(audit.StatusCode)}: only an audit that is still being counted can be sent for approval.");
+        await postingRepository.RequestAuditApprovalAsync(auditId, request.IncludeUnscannedItems, cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
+        logger.LogInformation("Approval of stock audit {DocumentNumber} ({AuditId}) requested in store {StoreId} of company {CompanyId} by user {UserId}",
+            audit.DocumentNumber, auditId, audit.StoreId, currentUser.CompanyId, currentUser.UserId);
+        return await GetAsync(auditId, includeUnscannedItems: false, cancellationToken);
+    }
+
+    public async Task<StockAuditResponse> SendBackAsync(Guid auditId, SendBackStockAuditRequest request, CancellationToken cancellationToken)
+    {
+        var reason = InventoryRules.CleanOptionalText(request.Reason, InventoryRules.ReasonMaximumLength, "The reason")
+                     ?? throw new DomainException(ErrorKind.Validation, "Say why the audit is sent back.");
+        var audit = await FindAuditHeaderAsync(auditId, cancellationToken);
+        if (audit.StatusCode != InventoryDocumentStatusCodes.PendingApproval)
+            throw new DomainException(ErrorKind.Conflict, $"Audit {audit.DocumentNumber} is {Describe(audit.StatusCode)}: only an audit that waits for approval can be sent back.");
+        await postingRepository.SendBackAuditAsync(auditId, reason, cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
+        logger.LogInformation("Stock audit {DocumentNumber} ({AuditId}) sent back in store {StoreId} of company {CompanyId} by user {UserId}: {Reason}",
+            audit.DocumentNumber, auditId, audit.StoreId, currentUser.CompanyId, currentUser.UserId, reason);
+        return await GetAsync(auditId, includeUnscannedItems: false, cancellationToken);
+    }
+
     public async Task CancelAsync(Guid auditId, CancellationToken cancellationToken)
     {
         var audit = await FindAuditHeaderAsync(auditId, cancellationToken);
         if (audit.StatusCode != InventoryDocumentStatusCodes.Draft)
-            throw new DomainException(ErrorKind.Conflict, $"Audit {audit.DocumentNumber} is {audit.StatusCode.ToLowerInvariant()}: only an audit that is still being counted can be deleted.");
+            throw new DomainException(ErrorKind.Conflict, $"Audit {audit.DocumentNumber} is {Describe(audit.StatusCode)}: only an audit that is still being counted can be deleted.");
         await postingRepository.CancelAuditAsync(auditId, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
         logger.LogInformation("Stock audit {DocumentNumber} ({AuditId}) deleted in store {StoreId} of company {CompanyId} by user {UserId}",
@@ -91,6 +118,10 @@ public sealed class StockAuditService(
         InventoryRequestValidator.EnsureDateRange(filter.FromDate, filter.ToDate);
         return await readRepository.SearchAuditsAsync(filter, pageRequest.Normalized(), cancellationToken);
     }
+
+    private static string Describe(string statusCode) => statusCode == InventoryDocumentStatusCodes.PendingApproval
+        ? "waiting for the owner's approval"
+        : statusCode.ToLowerInvariant();
 
     private async Task<StockAuditResponse> FindAuditHeaderAsync(Guid auditId, CancellationToken cancellationToken) => await GetAsync(auditId, includeUnscannedItems: false, cancellationToken);
 }

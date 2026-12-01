@@ -6,8 +6,9 @@ namespace EFootwear.Domain.Security.Permissions;
 ///   * the screens that manage prices, discounts and promotions: nobody else may even open them;
 ///   * printing and exporting Products Stock with Sizes on Multiple Stores (others may be given the View of it);
 ///   * changing price bands (reading them stays open, the commission rules choose from them);
-///   * a price change or discount on a sale, and changing a selling price on a product.
-/// Migrations 1503 to 1505 removed the grants that existed; the database functions of a sale read the same rows, so the till follows.
+///   * a price change or discount on a sale, and changing a selling price on a product;
+///   * approving a stock audit (or sending it back): others count and ask for approval.
+/// Migrations 1503 to 1505 and 1513 removed the grants that existed; the database functions of a sale read the same rows, so the till follows.
 /// </summary>
 public static class OwnerOnlyPermissions
 {
@@ -26,7 +27,7 @@ public static class OwnerOnlyPermissions
     /// <summary>Screens others may only look at: no printing, no export.</summary>
     private static readonly string[] ViewOnlyForOthersPrefixes = ["PRODUCTS.PRODUCTS_STOCK_WITH_SIZES_ON_MULTIPLE_STORES."];
 
-    private static readonly string[] SinglePermissions = ["PRICE_CHANGE", "DISCOUNT_MANUAL", "DISCOUNT_APPROVE"];
+    private static readonly string[] SinglePermissions = ["PRICE_CHANGE", "DISCOUNT_MANUAL", "DISCOUNT_APPROVE", "INVOICE.STOCK_AUDIT.APPROVE"];
     private static readonly string[] PriceActionSuffixes = [".CHANGE_SELLING_PRICE", ".GIVE_DISCOUNT"];
     private const string ViewActionSuffix = ".VIEW";
     private static readonly string[] ReadingActionSuffixes = [".VIEW", ".PRINT", ".EXPORT"];
