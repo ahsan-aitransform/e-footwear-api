@@ -38,6 +38,15 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         .Allow("status", row => row.Status)
         .AllowWithEmptyLast("priceBand", row => row.PriceBandMinimum == null, row => row.PriceBandMinimum);
 
+    // The columns of Products Stock with Sizes on Multiple Stores. The size is not here: it sorts by two keys (see below).
+    private static readonly SortableFields<StockByStoreRow> SortableStockByStoreFields = new SortableFields<StockByStoreRow>()
+        .Allow("barcode", row => row.Barcode)
+        .Allow("stockQuantity", row => row.StockQuantity)
+        .Allow("storeName", row => row.StoreName)
+        .Allow("productName", row => row.ProductName);
+
+    private const string SizeSortField = "sizeCode";
+
     public async Task<PagedResult<ProductVariantListItemResponse>> ListVariantRowsAsync(ProductListFilter filter, PageRequest pageRequest, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
@@ -209,10 +218,13 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             {PriceBandSql.Join}
             where sb.company_id = {company} and sb.qty_on_hand > 0 and core.store_allowed(sb.store_id) {search} {band}
             """, parameters.ToArray());
+        // The requested column first; equal rows, and a list nobody sorted, go by product, store and size.
+        var order = SortableStockByStoreFields.Requested(pageRequest, out _);
+        if (string.Equals(pageRequest.SortField, SizeSortField, StringComparison.OrdinalIgnoreCase))
+            order.Then(row => row.SizeNumber, pageRequest.SortDirection).Then(row => row.SizeCode, pageRequest.SortDirection);   // 7, 8, 9, 10, then L, M, S
         return await rows.ToCursorPageAsync(
-            new CursorOrder<StockByStoreRow>().Ascending(row => row.ProductName).Ascending(row => row.ProductId).Ascending(row => row.StoreName)
-                                              .ThenByNaturalSize(row => row.SizeNumber, row => row.SizeCode).Ascending(row => row.VariantId)
-                                              .Ascending(row => row.StoreId),
+            order.Ascending(row => row.ProductName).Ascending(row => row.ProductId).Ascending(row => row.StoreName)
+                 .ThenByNaturalSize(row => row.SizeNumber, row => row.SizeCode).Ascending(row => row.VariantId).Ascending(row => row.StoreId),
             pageRequest, row => row.TotalCount, row => new ProductStockByStoreRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName,
                                                                           row.SizeCode, row.Barcode, row.StockQuantity, row.PriceBandName), cancellationToken);
     }
