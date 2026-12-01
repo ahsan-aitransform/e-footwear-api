@@ -265,8 +265,6 @@ public static class DependencyInjection
         // --- CashManagement ---
         services.AddScoped<IPromiseRepository, PromiseRepository>();
         services.AddScoped<PromiseService>();
-        services.AddScoped<ICashCountRepository, CashCountRepository>();
-        services.AddScoped<CashCountService>();
         // <module-registrations:cash-management:end>
 
         // --- HumanResources ---

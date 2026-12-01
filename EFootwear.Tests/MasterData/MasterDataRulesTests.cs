@@ -6,7 +6,7 @@ using EFootwear.Domain.Contacts;
 
 namespace EFootwear.Tests.MasterData;
 
-/// <summary>Pure rules of the master data, contact and cash modules: no database needed.</summary>
+/// <summary>Pure rules of the master data, contact and promise modules: no database needed.</summary>
 public class MasterDataRulesTests
 {
     [Theory]
@@ -126,22 +126,6 @@ public class MasterDataRulesTests
         Assert.Equal(new ContactReference(ContactKindCodes.Staff, id), ContactReference.FromOptionalIds(null, null, id, "a side"));
         Assert.Throws<DomainException>(() => ContactReference.FromOptionalIds(id, id, null, "a side"));
         Assert.Throws<DomainException>(() => ContactReference.FromOptionalIds(Guid.Empty, null, null, "a side"));
-    }
-
-    [Fact]
-    public void The_counted_cash_is_the_sum_of_value_times_notes_in_whole_rupees()
-    {
-        var total = CashDenominations.TotalValue([(5000, 2), (1000, 3), (500, 1), (100, 4), (50, 0), (20, 5), (10, 1), (5, 2), (2, 3), (1, 7)]);
-        Assert.Equal(10_000 + 3_000 + 500 + 400 + 0 + 100 + 10 + 10 + 6 + 7, total);
-        Assert.Equal(0, CashDenominations.TotalValue([]));
-    }
-
-    [Fact]
-    public void Only_the_documented_denominations_are_known()
-    {
-        Assert.Equal([5000, 1000, 500, 100, 50, 20, 10, 5, 2, 1], CashDenominations.All);
-        Assert.True(CashDenominations.IsKnown(20));
-        Assert.False(CashDenominations.IsKnown(200));
     }
 
     [Fact]

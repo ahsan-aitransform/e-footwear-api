@@ -243,13 +243,6 @@ public static class ApiRoutes
         public const string PromiseById = "{promiseId:guid}";
     }
 
-    /// <summary>End-of-day cash counts: the Cash Calculator and View Cash Detail (docx 3.6, 3.7).</summary>
-    public static class CashCounts
-    {
-        public const string Root = VersionPrefix + "/cash-counts";
-        public const string Context = "context";
-    }
-
     /// <summary>Vouchers (docx 6.1 to 6.6): entry per voucher type, View Voucher, Voucher Report.</summary>
     public static class Vouchers
     {

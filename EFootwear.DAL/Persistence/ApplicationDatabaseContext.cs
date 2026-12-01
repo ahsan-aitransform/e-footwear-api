@@ -52,8 +52,6 @@ public sealed class ApplicationDatabaseContext(DbContextOptions<ApplicationDatab
     public DbSet<StaffStoreHistory> StaffStoreHistories => Set<StaffStoreHistory>();
     public DbSet<StaffBalance> StaffBalances => Set<StaffBalance>();
     public DbSet<CashPromise> CashPromises => Set<CashPromise>();
-    public DbSet<CashCount> CashCounts => Set<CashCount>();
-    public DbSet<CashCountDenomination> CashCountDenominations => Set<CashCountDenomination>();
     public DbSet<AccountingPeriod> AccountingPeriods => Set<AccountingPeriod>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();

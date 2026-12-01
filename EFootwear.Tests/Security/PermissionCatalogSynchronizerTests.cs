@@ -8,7 +8,7 @@ namespace EFootwear.Tests.Security;
 [Collection(ApiIntegrationCollection.Name)]
 public class PermissionCatalogSynchronizerTests(ApiTestEnvironment environment)
 {
-    private const int LegacyPermissionCount = 38;
+    private const int LegacyPermissionCount = 37;
 
     [Fact]
     public async Task Startup_publishes_the_whole_catalog_and_running_it_again_changes_nothing()

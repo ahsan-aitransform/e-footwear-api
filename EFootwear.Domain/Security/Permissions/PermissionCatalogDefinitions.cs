@@ -62,10 +62,6 @@ internal static class PermissionCatalogDefinitions
             .Screen("CUSTOMER_ACCOUNT_DETAIL", "Customer Account Detail", PermissionActionSets.List)
             .Screen("PROMISE", "Promise", PermissionActionSets.Entry);
 
-        builder.Module("CASH_MANAGEMENT", "Cash Management")
-            .Screen("CASH_CALCULATOR", "Cash Calculator", PermissionActionSets.Entry)
-            .Screen("VIEW_CASH_DETAIL", "View Cash Detail", PermissionActionSets.List);
-
         builder.Module("INVOICE", "Invoice")
             .Screen("NEW_SALE", "New Sale", PermissionActionSets.Sales)
             .Screen("EXCHANGE_INVOICE", "Exchange Invoice", PermissionActionSets.Sales)
@@ -274,8 +270,7 @@ internal static class PermissionCatalogDefinitions
             .RestrictedOperationGroup("ACCOUNTING", "Accounting and Cash",
                 ("VOUCHER_POST", "Post vouchers"),
                 ("VOUCHER_DELETE", "Void vouchers"),
-                ("OPENING_BALANCE", "Enter opening balances"),
-                ("CASH_COUNT", "End-of-day cash count"))
+                ("OPENING_BALANCE", "Enter opening balances"))
             .RestrictedOperationGroup("EXPENSES_AND_PAYROLL", "Expenses, Payroll and Commissions",
                 ("EXPENSE_RECORD", "Record expenses"),
                 ("EXPENSE_APPROVE", "Approve expenses"),

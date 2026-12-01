@@ -35,7 +35,7 @@ public static class DefaultRolePermissionTemplates
     private static IReadOnlyList<string> BuildStoreManagerTemplate()
     {
         var codes = new List<string>();
-        string[] operationalModules = ["PRODUCTS", "CUSTOMERS", "CASH_MANAGEMENT", "INVOICE", "ORDERS", "VOUCHER", "REPORTS", "INVENTORY", "VENDORS", "EXPENSES", "DASHBOARDS"];
+        string[] operationalModules = ["PRODUCTS", "CUSTOMERS", "INVOICE", "ORDERS", "VOUCHER", "REPORTS", "INVENTORY", "VENDORS", "EXPENSES", "DASHBOARDS"];
         foreach (var moduleCode in operationalModules)
             codes.AddRange(CodesOf(moduleCode, screenCode: null, [PermissionActionCodes.Delete], invertActions: true));
 
@@ -52,7 +52,7 @@ public static class DefaultRolePermissionTemplates
         [
             "SALE_CREATE", "SALE_RETURN", "PRICE_CHANGE", "DISCOUNT_MANUAL", "DISCOUNT_APPROVE", "PURCHASE_CREATE",
             "STOCK_ADJUST", "STOCK_AUDIT", "TRANSFER_CREATE", "TRANSFER_RECEIVE", "CLAIM_REQUEST", "EXPENSE_RECORD",
-            "CASH_COUNT", "COMMISSION_VIEW", "REPORT_VIEW",
+            "COMMISSION_VIEW", "REPORT_VIEW",
         ]);
         return Distinct(codes);
     }
@@ -93,7 +93,7 @@ public static class DefaultRolePermissionTemplates
         foreach (var glScreenCode in new[] { "GL_ACCOUNTS", "NEW_SECOND_LEVEL", "VIEW_SECOND_LEVEL", "OPENING_BALANCE" })
             codes.AddRange(CodesOf("SETTINGS", glScreenCode, [PermissionActionCodes.View, PermissionActionCodes.Add, PermissionActionCodes.Edit, PermissionActionCodes.Print, PermissionActionCodes.Export]));
         codes.AddRange(CodesOf("USER_ACCOUNT", "CHANGE_PASSWORD"));
-        codes.AddRange(["VOUCHER_POST", "EXPENSE_RECORD", "REPORT_VIEW", "REPORT_ACCOUNTS", "PURCHASE_PAY", "OPENING_BALANCE", "CASH_COUNT", "COMMISSION_VIEW"]);
+        codes.AddRange(["VOUCHER_POST", "EXPENSE_RECORD", "REPORT_VIEW", "REPORT_ACCOUNTS", "PURCHASE_PAY", "OPENING_BALANCE", "COMMISSION_VIEW"]);
         return Distinct(codes);
     }
 

@@ -231,29 +231,6 @@ public static class PermissionCodes
             public const string Export = "CUSTOMERS.PROMISE.EXPORT";
         }
     }
-    /// <summary>Cash Management</summary>
-    public static class CashManagement
-    {
-        /// <summary>Cash Calculator</summary>
-        public static class CashCalculator
-        {
-            public const string View = "CASH_MANAGEMENT.CASH_CALCULATOR.VIEW";
-            public const string Add = "CASH_MANAGEMENT.CASH_CALCULATOR.ADD";
-            public const string Edit = "CASH_MANAGEMENT.CASH_CALCULATOR.EDIT";
-            public const string Delete = "CASH_MANAGEMENT.CASH_CALCULATOR.DELETE";
-            public const string Print = "CASH_MANAGEMENT.CASH_CALCULATOR.PRINT";
-            public const string Export = "CASH_MANAGEMENT.CASH_CALCULATOR.EXPORT";
-        }
-        /// <summary>View Cash Detail</summary>
-        public static class ViewCashDetail
-        {
-            public const string View = "CASH_MANAGEMENT.VIEW_CASH_DETAIL.VIEW";
-            public const string Edit = "CASH_MANAGEMENT.VIEW_CASH_DETAIL.EDIT";
-            public const string Delete = "CASH_MANAGEMENT.VIEW_CASH_DETAIL.DELETE";
-            public const string Print = "CASH_MANAGEMENT.VIEW_CASH_DETAIL.PRINT";
-            public const string Export = "CASH_MANAGEMENT.VIEW_CASH_DETAIL.EXPORT";
-        }
-    }
     /// <summary>Invoice</summary>
     public static class Invoice
     {
@@ -1593,7 +1570,6 @@ public static class PermissionCodes
             public const string VoucherPost = "VOUCHER_POST";
             public const string VoucherDelete = "VOUCHER_DELETE";
             public const string OpeningBalance = "OPENING_BALANCE";
-            public const string CashCount = "CASH_COUNT";
         }
         /// <summary>Expenses, Payroll and Commissions</summary>
         public static class ExpensesAndPayroll

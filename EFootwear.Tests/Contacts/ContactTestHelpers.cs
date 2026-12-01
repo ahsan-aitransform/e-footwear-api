@@ -94,19 +94,6 @@ public static class ContactTestHelpers
             select $1, entry.id, $2, 2, '00000000-0000-0000-0000-000000000000'::uuid, acct.role_account($1, 'SALES'), null::uuid, null::uuid, null::uuid, $5, $4, 'Balancing line' from entry
             """, companyId, entryDate, contactId, debit, credit, kindCode);
 
-    /// <summary>Posts a balanced entry that debits the cash accounts in a store (and credits sales), so the "computer cash" of the store rises.</summary>
-    public static async Task PostCashReceivedAsync(ApiTestEnvironment environment, Guid companyId, Guid storeId, DateOnly entryDate, long amount) =>
-        await environment.Database.ExecuteAsOwnerAsync("""
-            with entry as (
-                insert into acct.journal_entries (company_id, entry_date, store_id, source_type, description)
-                values ($1, $2, $3, 'TEST_ENTRY', 'Test cash received')
-                returning id)
-            insert into acct.journal_lines (company_id, entry_id, entry_date, line_no, store_id, account_id, debit, credit, description)
-            select $1, entry.id, $2, 1, $3, acct.role_account($1, 'CASH'), $4, 0, 'Cash' from entry
-            union all
-            select $1, entry.id, $2, 2, $3, acct.role_account($1, 'SALES'), 0, $4, 'Sales' from entry
-            """, companyId, entryDate, storeId, amount);
-
     public static async Task<long> JournalDifferenceAsync(ApiTestEnvironment environment, Guid companyId) =>
         await environment.Database.QueryScalarAsOwnerAsync<long>(
             "select (coalesce(sum(debit), 0) - coalesce(sum(credit), 0))::bigint from acct.journal_lines where company_id = $1", companyId);
