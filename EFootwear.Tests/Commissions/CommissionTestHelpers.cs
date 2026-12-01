@@ -29,9 +29,6 @@ public static class CommissionTestHelpers
     public static string DetailReportUrl(Guid? storeId, string from = "2026-11-01", string to = "2026-11-30", Guid? staffId = null) =>
         $"{CommissionsUrl}/{ApiRoutes.Commissions.CommissionReportDetail}?fromDate={from}&toDate={to}" + Filters(storeId, staffId);
 
-    public static string AccrualReportUrl(Guid? storeId, string from = "2026-11-01", string to = "2026-11-30") =>
-        $"{CommissionsUrl}/{ApiRoutes.Commissions.AccrualAndPaymentReport}?fromDate={from}&toDate={to}" + Filters(storeId, null);
-
     private static string Filters(Guid? storeId, Guid? staffId) =>
         (storeId is null ? "" : $"&storeId={storeId}") + (staffId is null ? "" : $"&staffId={staffId}");
 

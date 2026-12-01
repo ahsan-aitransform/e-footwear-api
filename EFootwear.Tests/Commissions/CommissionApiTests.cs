@@ -12,7 +12,7 @@ namespace EFootwear.Tests.Commissions;
 
 /// <summary>
 /// Commissions (Part 16.2): a plan for one salesman ("this salesman gets 3 percent"), the commission that accrues on his sales, its reversal on a return,
-/// approval, the two reports, the refusals and the permission matrix. Money is whole rupees everywhere.
+/// approval, the report, the refusals and the permission matrix. Money is whole rupees everywhere.
 /// </summary>
 [Collection(ApiIntegrationCollection.Name)]
 public class CommissionApiTests(ApiTestEnvironment environment)
@@ -22,7 +22,6 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         PermissionCodes.Commissions.CommissionPlans.View, PermissionCodes.Commissions.CommissionPlans.Add, PermissionCodes.Commissions.CommissionPlans.Edit,
         PermissionCodes.Commissions.CommissionPlans.Delete, PermissionCodes.Commissions.CommissionEntries.View, PermissionCodes.Commissions.CommissionEntries.Approve,
         PermissionCodes.RestrictedOperations.ExpensesAndPayroll.CommissionApprove, PermissionCodes.Reports.CommissionReport.View,
-        PermissionCodes.Reports.CommissionAccrualAndPaymentReport.View,
     ];
 
     [Fact]
@@ -163,8 +162,8 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         var totals = await GetTotalsAsync(scenario.OwnerClient);
         Assert.Equal(60, totals.GetProperty("paidAmount").GetInt64());
         Assert.Equal(0, totals.GetProperty("approvedAmount").GetInt64());
-        var accrual = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(AccrualReportUrl(scenario.FirstStoreId)));
-        Assert.Equal(60, accrual.GetProperty("totalPaidAmount").GetInt64());
+        var report = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SummaryReportUrl(scenario.FirstStoreId)));
+        Assert.Equal(60, report.GetProperty("totalPaidAmount").GetInt64());
         var entry = (await ListEntriesAsync(scenario.OwnerClient, "statusCode=PAID")).GetProperty("items")[0];
         Assert.Equal("2026-11-01", entry.GetProperty("salaryMonth").GetString());
     }
@@ -337,7 +336,6 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(PlansUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(EntriesUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(SummaryReportUrl(scenario.FirstStoreId))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(AccrualReportUrl(scenario.FirstStoreId))).StatusCode);
 
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync(PlansUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync(EntriesUrl)).StatusCode);

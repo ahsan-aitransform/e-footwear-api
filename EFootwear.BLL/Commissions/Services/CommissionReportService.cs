@@ -6,7 +6,7 @@ using EFootwear.Domain.Commissions;
 namespace EFootwear.BLL.Commissions.Services;
 
 /// <summary>
-/// The Commission Report (docx 8.14: store, salesman, from, to; summary or detail) and the Commission Accrual and Payment report (Part 22). Both answer from the
+/// The Commission Report (docx 8.14: store, salesman, from, to; summary or detail). Both forms answer from the
 /// commission entries only, so the summary equals the commission the salary sheet takes for the same period. The store filter is checked against the caller's
 /// stores; with no store the database limits the answer to the stores they may see.
 /// </summary>

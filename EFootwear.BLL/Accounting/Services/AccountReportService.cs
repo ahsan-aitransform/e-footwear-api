@@ -8,7 +8,7 @@ using EFootwear.Domain.Common;
 namespace EFootwear.BLL.Accounting.Services;
 
 /// <summary>
-/// Account Ledger, Account Balance, Trial Balance, Detailed Trial Balance and General Journal (docx 8.1 to 8.4, 8.28). Read-only: every figure is
+/// Account Ledger, Account Balance, Trial Balance and General Journal (docx 8.1 to 8.3, 8.28). Read-only: every figure is
 /// derived from journal lines by the database, never from a stored balance. This service validates the filters and the store scope; row-level
 /// security limits the data to the caller's stores, and an owner may leave the store empty to see every store ("All Stores").
 /// </summary>
@@ -20,7 +20,8 @@ public sealed class AccountReportService(IAccountReportRepository accountReportR
         if (mainTypeCode is not null && AccountMainTypes.FindByCode(mainTypeCode) is null)
             throw new DomainException(ErrorKind.Validation, "That account type does not exist.");
         var cleanedSearchText = string.IsNullOrWhiteSpace(searchText) ? null : searchText.Trim();
-        return accountReportRepository.SearchAccountsAsync(cleanedSearchText, mainTypeCode, groupCode, AccountReportRules.LookupResultLimit, cancellationToken);
+        var limit = cleanedSearchText is null ? AccountReportRules.AccountListLimit : AccountReportRules.LookupResultLimit;
+        return accountReportRepository.SearchAccountsAsync(cleanedSearchText, mainTypeCode, groupCode, limit, cancellationToken);
     }
 
     public Task<IReadOnlyList<AccountBalanceTypeOptionResponse>> ListBalanceTypeOptionsAsync(CancellationToken cancellationToken) =>
@@ -52,10 +53,10 @@ public sealed class AccountReportService(IAccountReportRepository accountReportR
     }
 
     public Task<TrialBalanceResponse> GetTrialBalanceAsync(
-        DateOnly asOfDate, Guid? storeId, bool isDetailed, bool includeZeroBalances, CancellationToken cancellationToken)
+        DateOnly asOfDate, Guid? storeId, bool includeZeroBalances, CancellationToken cancellationToken)
     {
         EnsureStoreScope(storeId);
-        return accountReportRepository.GetTrialBalanceAsync(asOfDate, storeId, isDetailed, includeZeroBalances, cancellationToken);
+        return accountReportRepository.GetTrialBalanceAsync(asOfDate, storeId, includeZeroBalances, cancellationToken);
     }
 
     public Task<GeneralJournalResponse> GetGeneralJournalAsync(

@@ -25,7 +25,7 @@ public interface IAccountReportRepository
         DateOnly asOfDate, Guid? storeId, string accountTypeFilter, string amountTypeFilter, CancellationToken cancellationToken);
 
     Task<TrialBalanceResponse> GetTrialBalanceAsync(
-        DateOnly asOfDate, Guid? storeId, bool isDetailed, bool includeZeroBalances, CancellationToken cancellationToken);
+        DateOnly asOfDate, Guid? storeId, bool includeZeroBalances, CancellationToken cancellationToken);
 
     Task<GeneralJournalResponse> GetGeneralJournalAsync(
         DateOnly fromDate, DateOnly toDate, Guid? storeId, string? typeCode, PageRequest pageRequest, CancellationToken cancellationToken);

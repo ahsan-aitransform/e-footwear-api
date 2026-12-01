@@ -231,17 +231,6 @@ internal sealed class TransferReportRow
     public long UnitCostAmount { get; set; }
 }
 
-internal sealed class TransferSummaryRow
-{
-    public string FromStoreName { get; set; } = "";
-    public string ToStoreName { get; set; } = "";
-    public int TransferCount { get; set; }
-    public decimal QuantityShipped { get; set; }
-    public decimal QuantityReceived { get; set; }
-    public decimal QuantityMissing { get; set; }
-    public long ValueAmount { get; set; }
-}
-
 internal sealed class MismatchRow
 {
     public Guid StoreId { get; set; }

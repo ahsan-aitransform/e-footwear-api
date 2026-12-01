@@ -67,34 +67,6 @@ public class PayrollReportApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task The_salary_outstanding_report_lists_only_approved_salary_that_is_not_paid_in_full()
-    {
-        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var firstStaffId = await CreateStaffAsync(environment, scenario, "Part Paid", scenario.FirstStoreId, 20_000);
-        var secondStaffId = await CreateStaffAsync(environment, scenario, "Fully Paid", scenario.FirstStoreId, 15_000);
-
-        var draft = await PrepareSheetAsync(scenario.OwnerClient, scenario.FirstStoreId);
-        var draftReport = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SalaryOutstandingReportUrl(null)));
-        Assert.Equal(0, draftReport.GetProperty("lineCount").GetInt64());   // a draft is not owed yet
-
-        var approved = await ApproveSheetAsync(scenario.OwnerClient, draft.GetProperty("runId").GetGuid());
-        var approvedReport = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SalaryOutstandingReportUrl(null)));
-        Assert.Equal(2, approvedReport.GetProperty("lineCount").GetInt64());
-        Assert.Equal(35_000, approvedReport.GetProperty("totalOutstanding").GetInt64());
-
-        await PaySalaryAsync(scenario.OwnerClient, LineIdOf(approved, firstStaffId), 5_000);
-        await PaySalaryAsync(scenario.OwnerClient, LineIdOf(approved, secondStaffId), 15_000);
-        var report = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SalaryOutstandingReportUrl(scenario.FirstStoreId)));
-
-        var row = Assert.Single(report.GetProperty("rows").EnumerateArray());
-        Assert.Equal("Part Paid", row.GetProperty("employeeName").GetString());
-        Assert.Equal(20_000, row.GetProperty("netPay").GetInt64());
-        Assert.Equal(5_000, row.GetProperty("paidAmount").GetInt64());
-        Assert.Equal(15_000, row.GetProperty("outstandingAmount").GetInt64());
-        Assert.Equal(15_000, report.GetProperty("totalOutstanding").GetInt64());
-    }
-
-    [Fact]
     public async Task A_report_needs_its_own_permission_refuses_a_bad_month_range_and_other_stores()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
@@ -106,22 +78,18 @@ public class PayrollReportApiTests(ApiTestEnvironment environment)
 
         var nobody = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [scenario.FirstStoreId]);
         var reader = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [scenario.FirstStoreId],
-            PermissionCodes.Reports.StaffSalaryReport.View, PermissionCodes.Reports.SalaryOutstandingReport.View);
+            PermissionCodes.Reports.StaffSalaryReport.View);
 
         Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(StaffSalaryReportUrl(null))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(SalaryOutstandingReportUrl(null))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await scenario.PlatformClient.GetAsync(StaffSalaryReportUrl(null))).StatusCode);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync(StaffSalaryReportUrl(null, "2026-12-01", "2026-10-01"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync(StaffSalaryReportUrl(secondStoreId))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync(SalaryOutstandingReportUrl(secondStoreId))).StatusCode);
 
         // With no store chosen the store user still sees only their own store.
         var visible = await OwnerCompanyScenario.ReadJsonAsync(await reader.GetAsync(StaffSalaryReportUrl(null)));
         Assert.Equal(1, visible.GetProperty("lineCount").GetInt64());
         Assert.Equal(20_000, visible.GetProperty("totalNetPay").GetInt64());
-        var outstanding = await OwnerCompanyScenario.ReadJsonAsync(await reader.GetAsync(SalaryOutstandingReportUrl(null)));
-        Assert.Equal(20_000, outstanding.GetProperty("totalOutstanding").GetInt64());
     }
 
     [Fact]
@@ -133,10 +101,8 @@ public class PayrollReportApiTests(ApiTestEnvironment environment)
         await ApproveSheetAsync(firstCompany.OwnerClient, (await PrepareSheetAsync(firstCompany.OwnerClient, firstCompany.FirstStoreId)).GetProperty("runId").GetGuid());
 
         var salary = await OwnerCompanyScenario.ReadJsonAsync(await secondCompany.OwnerClient.GetAsync(StaffSalaryReportUrl(null)));
-        var outstanding = await OwnerCompanyScenario.ReadJsonAsync(await secondCompany.OwnerClient.GetAsync(SalaryOutstandingReportUrl(null)));
 
         Assert.Equal(0, salary.GetProperty("lineCount").GetInt64());
-        Assert.Equal(0, outstanding.GetProperty("lineCount").GetInt64());
         Assert.Equal(HttpStatusCode.NotFound, (await secondCompany.OwnerClient.GetAsync(StaffSalaryReportUrl(firstCompany.FirstStoreId))).StatusCode);
     }
 }

@@ -41,23 +41,6 @@ public sealed record StockTransferReportResponse(
     decimal TotalQuantityMissing,
     long TotalValueAmount);
 
-public sealed record StockTransferSummaryRowResponse(
-    string FromStoreName,
-    string ToStoreName,
-    int TransferCount,
-    decimal QuantityShipped,
-    decimal QuantityReceived,
-    decimal QuantityMissing,
-    long ValueAmount);
-
-public sealed record StockTransferSummaryResponse(
-    IReadOnlyList<StockTransferSummaryRowResponse> Rows,
-    int TotalTransferCount,
-    decimal TotalQuantityShipped,
-    decimal TotalQuantityReceived,
-    decimal TotalQuantityMissing,
-    long TotalValueAmount);
-
 public sealed record ProductClaimReportResponse(
     IReadOnlyList<ProductClaimResponse> Rows,
     decimal TotalQuantity,

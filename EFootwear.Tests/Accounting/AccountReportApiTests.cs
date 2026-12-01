@@ -11,7 +11,7 @@ using static EFootwear.Tests.Accounting.VoucherTestHelpers;
 namespace EFootwear.Tests.Accounting;
 
 /// <summary>
-/// Account Ledger, Account Balance, Trial Balance, Detailed Trial Balance and General Journal (docx 8.1 to 8.4, 8.28). The figures come from journal lines only;
+/// Account Ledger, Account Balance, Trial Balance and General Journal (docx 8.1 to 8.3, 8.28). The figures come from journal lines only;
 /// the trial balance must always balance, the totals must not be affected by paging, and the reports follow permissions and store scope.
 /// </summary>
 [Collection(ApiIntegrationCollection.Name)]
@@ -72,6 +72,25 @@ public class AccountReportApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task The_account_list_without_a_search_text_offers_every_account_of_the_company()
+    {
+        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
+        await environment.Database.ExecuteAsOwnerAsync(
+            """
+            insert into acct.accounts (company_id, code, main_type, group_code, name, store_id)
+            select $1, 'EXTRA-' || n, 'ASSET', '101', 'Extra account ' || n, '00000000-0000-0000-0000-000000000000'::uuid from generate_series(1, 60) n
+            """, scenario.CompanyId);
+        var accountCount = await environment.Database.QueryScalarAsOwnerAsync<long>(
+            "select count(*) from acct.accounts where company_id = $1", scenario.CompanyId);
+
+        var all = await GetAsync(scenario.OwnerClient, ApiRoutes.AccountReports.Accounts);
+        var searched = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.AccountReports.Accounts}?searchText=Extra");
+
+        Assert.Equal(accountCount, all.GetArrayLength());
+        Assert.Equal(50, searched.GetArrayLength());
+    }
+
+    [Fact]
     public async Task The_ledger_validates_its_filters_and_cannot_see_another_companys_account()
     {
         var (scenario, _, _, cashAccountId) = await CreateBusyCompanyAsync();
@@ -85,7 +104,7 @@ public class AccountReportApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task The_trial_balance_balances_and_the_detailed_one_lists_every_account_under_its_head_without_double_counting()
+    public async Task The_trial_balance_balances_and_lists_each_account_head_once_with_the_totals_of_its_accounts()
     {
         var (scenario, _, _, _) = await CreateBusyCompanyAsync();
         var journalDebit = await environment.Database.QueryScalarAsOwnerAsync<long>(
@@ -96,14 +115,10 @@ public class AccountReportApiTests(ApiTestEnvironment environment)
         Assert.Equal(journalDebit, summary.GetProperty("totalDebitAmount").GetInt64());
         Assert.Equal(summary.GetProperty("totalDebitAmount").GetInt64(), summary.GetProperty("totalCreditAmount").GetInt64());
         Assert.Equal(summary.GetProperty("totalBalanceDebitAmount").GetInt64(), summary.GetProperty("totalBalanceCreditAmount").GetInt64());
-        Assert.All(summary.GetProperty("rows").EnumerateArray(), row => Assert.Equal("GROUP", row.GetProperty("rowKindCode").GetString()));
-
-        var detailed = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.AccountReports.DetailTrialBalance}?asOfDate=2026-11-30");
-        var detailedRows = detailed.GetProperty("rows").EnumerateArray().ToList();
-        Assert.Contains(detailedRows, row => row.GetProperty("rowKindCode").GetString() == "ACCOUNT" && row.GetProperty("accountCode").GetString() == "CASH-S1");
-        // the totals add the group rows only, so the detailed report totals the same as the summary
-        Assert.Equal(summary.GetProperty("totalDebitAmount").GetInt64(), detailed.GetProperty("totalDebitAmount").GetInt64());
-        Assert.True(detailed.GetProperty("isBalanced").GetBoolean());
+        var heads = summary.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("groupCode").GetString()).ToList();
+        Assert.Contains("101", heads);
+        Assert.Equal(heads.Distinct().Count(), heads.Count);   // each account head once
+        Assert.Equal(journalDebit, summary.GetProperty("rows").EnumerateArray().Sum(row => row.GetProperty("totalDebitAmount").GetInt64()));
 
         // as on an earlier date only the October payment counts
         var october = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.AccountReports.TrialBalance}?asOfDate=2026-10-31");

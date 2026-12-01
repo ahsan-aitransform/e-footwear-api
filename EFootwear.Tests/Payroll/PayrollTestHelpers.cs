@@ -27,8 +27,6 @@ public static class PayrollTestHelpers
     public static string AdjustmentsOfStoreUrl(Guid storeId, string month = SalaryMonth) => $"{AdjustmentsUrl}?storeId={storeId}&month={month}";
     public static string StaffSalaryReportUrl(Guid? storeId, string fromMonth = SalaryMonth, string toMonth = SalaryMonth) =>
         $"{PayrollUrl}/{ApiRoutes.Payroll.StaffSalaryReport}?fromMonth={fromMonth}&toMonth={toMonth}" + (storeId is null ? "" : $"&storeId={storeId}");
-    public static string SalaryOutstandingReportUrl(Guid? storeId) =>
-        $"{PayrollUrl}/{ApiRoutes.Payroll.SalaryOutstandingReport}" + (storeId is null ? "" : $"?storeId={storeId}");
 
     /// <summary>Creates a staff member in a store and gives the person a base salary (whole rupees).</summary>
     public static async Task<Guid> CreateStaffAsync(

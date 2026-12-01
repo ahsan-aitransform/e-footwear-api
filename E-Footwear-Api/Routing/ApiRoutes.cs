@@ -275,7 +275,6 @@ public static class ApiRoutes
         public const string Ledger = "ledger";
         public const string Balances = "balances";
         public const string TrialBalance = "trial-balance";
-        public const string DetailTrialBalance = "detail-trial-balance";
         public const string GeneralJournal = "general-journal";
     }
 
@@ -385,7 +384,6 @@ public static class ApiRoutes
         public const string LinePayments = "lines/{lineId:guid}/payments";
         public const string Payments = "payments";
         public const string StaffSalaryReport = "reports/staff-salary";
-        public const string SalaryOutstandingReport = "reports/salary-outstanding";
     }
 
     /// <summary>Special offers and their products, sales on stores, sales on categories, deals, and the conflicts between promotions (docx 2.12 to 2.16, Part 18).</summary>
@@ -422,7 +420,6 @@ public static class ApiRoutes
         public const string ApproveEntries = "entries/approve";
         public const string CommissionReportSummary = "reports/commission/summary";
         public const string CommissionReportDetail = "reports/commission/detail";
-        public const string AccrualAndPaymentReport = "reports/accrual-and-payment";
     }
 
     /// <summary>New Sale, Sale Return, Exchange Invoice, View Invoices and View Deleted Invoices (docx 5.1 to 5.3, 5.13; Parts 11 and 12). Every screen has its own routes because the screens are granted separately.</summary>
@@ -532,7 +529,6 @@ public static class ApiRoutes
 
         public const string StockAdjustmentReport = "reports/stock-adjustments";
         public const string StockTransferReport = "reports/stock-transfers";
-        public const string StockTransferSummaryReport = "reports/stock-transfer-summary";
         public const string StockAuditReport = "reports/stock-audits";
         public const string ProductClaimReport = "reports/product-claims";
 

@@ -21,7 +21,6 @@ public class InventoryReportsAndReconciliationApiTests(ApiTestEnvironment enviro
 
     private static string AdjustmentReport => ReportUrl("reports/stock-adjustments");
     private static string TransferReport => ReportUrl("reports/stock-transfers");
-    private static string TransferSummary => ReportUrl("reports/stock-transfer-summary");
 
     [Fact]
     public async Task The_adjustment_report_totals_the_adjustments_in_force_and_leaves_out_a_voided_one_and_its_reversal()
@@ -77,29 +76,6 @@ public class InventoryReportsAndReconciliationApiTests(ApiTestEnvironment enviro
     }
 
     [Fact]
-    public async Task The_transfer_summary_adds_the_lines_of_each_store_pair_without_counting_a_transfer_twice()
-    {
-        var (scenario, secondStoreId, lookups, item) = await NewShopAsync();
-        var owner = scenario.OwnerClient;
-        var second = await CreateItemAsync(environment, scenario, lookups, "Kids Shoe", 10);
-        var transferId = (await CreateTransferAsync(owner, scenario.FirstStoreId, secondStoreId)).GetProperty("id").GetGuid();
-        await SendScanAsync(owner, transferId, item.Barcode, 4);
-        await SendScanAsync(owner, transferId, second.Barcode, 2);
-        await DispatchAsync(owner, transferId);
-        await DispatchedTransferAsync(owner, scenario.FirstStoreId, secondStoreId, item, 1);
-        await CreateTransferAsync(owner, scenario.FirstStoreId, secondStoreId);
-
-        var summary = await GetJsonAsync(owner, $"{TransferSummary}?storeId={scenario.FirstStoreId}");
-
-        Assert.Equal(1, summary.GetProperty("rows").GetArrayLength());
-        var row = summary.GetProperty("rows")[0];
-        Assert.Equal(2, row.GetProperty("transferCount").GetInt32());
-        Assert.Equal(7, row.GetProperty("quantityShipped").GetDecimal());
-        Assert.Equal(2_800, row.GetProperty("valueAmount").GetInt64());
-        Assert.Equal(2, summary.GetProperty("totalTransferCount").GetInt32());
-    }
-
-    [Fact]
     public async Task Reconciliation_is_clean_after_real_movements_and_names_a_size_whose_balance_was_changed_behind_the_ledger()
     {
         var (scenario, secondStoreId, _, item) = await NewShopAsync();
@@ -136,10 +112,10 @@ public class InventoryReportsAndReconciliationApiTests(ApiTestEnvironment enviro
         var (scenario, secondStoreId, _, _) = await NewShopAsync();
         var noPermission = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Invoice.StockAdjustment.View);
         var reportReader = await scenario.SignInManagerWithPermissionsAsync(
-            PermissionCodes.Reports.StockAdjustmentReport.View, PermissionCodes.Reports.StockTransferReport.View, PermissionCodes.Reports.StockTransferSummary.View,
+            PermissionCodes.Reports.StockAdjustmentReport.View, PermissionCodes.Reports.StockTransferReport.View,
             PermissionCodes.Inventory.StockReconciliation.View);
 
-        foreach (var url in new[] { AdjustmentReport, TransferReport + "?scopeCode=ALL", TransferSummary, ReconciliationUrl })
+        foreach (var url in new[] { AdjustmentReport, TransferReport + "?scopeCode=ALL", ReconciliationUrl })
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await noPermission.GetAsync(url)).StatusCode);
             Assert.Equal(HttpStatusCode.OK, (await reportReader.GetAsync(url)).StatusCode);

@@ -39,7 +39,6 @@ public interface IInventoryReadRepository
     // reports
     Task<StockAdjustmentReportResponse> BuildAdjustmentReportAsync(StockAdjustmentSearchFilter filter, CancellationToken cancellationToken);
     Task<StockTransferReportResponse> BuildTransferReportAsync(StockTransferReportFilter filter, CancellationToken cancellationToken);
-    Task<StockTransferSummaryResponse> BuildTransferSummaryAsync(Guid? storeId, DateOnly? fromDate, DateOnly? toDate, CancellationToken cancellationToken);
 
     // reconciliation
     Task<StockReconciliationResponse> ReconcileAsync(Guid? storeId, CancellationToken cancellationToken);

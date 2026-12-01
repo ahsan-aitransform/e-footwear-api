@@ -6,7 +6,7 @@ using EFootwear.Domain.Inventory;
 
 namespace EFootwear.BLL.Inventory.Services;
 
-/// <summary>The inventory reports (docx 8.20, 8.21, 8.22, 8.31) and Stock Reconciliation. Read-only; each answer is capped so a report can never grow without limit.</summary>
+/// <summary>The inventory reports (docx 8.20, 8.21, 8.31) and Stock Reconciliation. Read-only; each answer is capped so a report can never grow without limit.</summary>
 public sealed class InventoryReportService(IInventoryReadRepository readRepository, ICurrentUser currentUser)
 {
     public async Task<StockAdjustmentReportResponse> GetAdjustmentReportAsync(StockAdjustmentSearchFilter filter, CancellationToken cancellationToken)
@@ -29,13 +29,6 @@ public sealed class InventoryReportService(IInventoryReadRepository readReposito
         }
         InventoryRequestValidator.EnsureDateRange(filter.FromDate, filter.ToDate);
         return await readRepository.BuildTransferReportAsync(filter, cancellationToken);
-    }
-
-    public async Task<StockTransferSummaryResponse> GetTransferSummaryAsync(Guid? storeId, DateOnly? fromDate, DateOnly? toDate, CancellationToken cancellationToken)
-    {
-        if (storeId is not null) InventoryRequestValidator.EnsureStoreAccess(currentUser, storeId.Value);
-        InventoryRequestValidator.EnsureDateRange(fromDate, toDate);
-        return await readRepository.BuildTransferSummaryAsync(storeId, fromDate, toDate, cancellationToken);
     }
 
     public async Task<ProductClaimReportResponse> GetClaimReportAsync(ProductClaimSearchFilter filter, CancellationToken cancellationToken)

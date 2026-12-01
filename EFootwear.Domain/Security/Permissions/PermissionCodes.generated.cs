@@ -539,13 +539,6 @@ public static class PermissionCodes
             public const string Print = "REPORTS.TRIAL_BALANCE.PRINT";
             public const string Export = "REPORTS.TRIAL_BALANCE.EXPORT";
         }
-        /// <summary>Detail Trial Balance</summary>
-        public static class DetailTrialBalance
-        {
-            public const string View = "REPORTS.DETAIL_TRIAL_BALANCE.VIEW";
-            public const string Print = "REPORTS.DETAIL_TRIAL_BALANCE.PRINT";
-            public const string Export = "REPORTS.DETAIL_TRIAL_BALANCE.EXPORT";
-        }
         /// <summary>Purchase Report</summary>
         public static class PurchaseReport
         {
@@ -665,13 +658,6 @@ public static class PermissionCodes
             public const string Print = "REPORTS.STOCK_TRANSFER_REPORT.PRINT";
             public const string Export = "REPORTS.STOCK_TRANSFER_REPORT.EXPORT";
         }
-        /// <summary>Stock Transfer Summary</summary>
-        public static class StockTransferSummary
-        {
-            public const string View = "REPORTS.STOCK_TRANSFER_SUMMARY.VIEW";
-            public const string Print = "REPORTS.STOCK_TRANSFER_SUMMARY.PRINT";
-            public const string Export = "REPORTS.STOCK_TRANSFER_SUMMARY.EXPORT";
-        }
         /// <summary>Stock Turn Report</summary>
         public static class StockTurnReport
         {
@@ -769,20 +755,6 @@ public static class PermissionCodes
             public const string View = "REPORTS.STAFF_SALARY_REPORT.VIEW";
             public const string Print = "REPORTS.STAFF_SALARY_REPORT.PRINT";
             public const string Export = "REPORTS.STAFF_SALARY_REPORT.EXPORT";
-        }
-        /// <summary>Salary Outstanding Report</summary>
-        public static class SalaryOutstandingReport
-        {
-            public const string View = "REPORTS.SALARY_OUTSTANDING_REPORT.VIEW";
-            public const string Print = "REPORTS.SALARY_OUTSTANDING_REPORT.PRINT";
-            public const string Export = "REPORTS.SALARY_OUTSTANDING_REPORT.EXPORT";
-        }
-        /// <summary>Commission Accrual and Payment Report</summary>
-        public static class CommissionAccrualAndPaymentReport
-        {
-            public const string View = "REPORTS.COMMISSION_ACCRUAL_AND_PAYMENT_REPORT.VIEW";
-            public const string Print = "REPORTS.COMMISSION_ACCRUAL_AND_PAYMENT_REPORT.PRINT";
-            public const string Export = "REPORTS.COMMISSION_ACCRUAL_AND_PAYMENT_REPORT.EXPORT";
         }
         /// <summary>Store Expenses Report</summary>
         public static class StoreExpensesReport

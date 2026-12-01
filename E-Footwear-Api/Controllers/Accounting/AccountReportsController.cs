@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace E_Footwear_Api.Controllers.Accounting;
 
 /// <summary>
-/// Account Ledger, Account Balance, Trial Balance, Detailed Trial Balance and General Journal (docx 8.1 to 8.4, 8.28). Read-only. The report
+/// Account Ledger, Account Balance, Trial Balance and General Journal (docx 8.1 to 8.3, 8.28). Read-only. The report
 /// functions of the database check the legacy REPORT_ACCOUNTS code, so every report requires it together with the permission of its screen.
 /// Leaving <c>storeId</c> empty means "all stores the caller may see".
 /// </summary>
@@ -51,14 +51,7 @@ public sealed class AccountReportsController(AccountReportService accountReportS
     [RequirePermission(PermissionCodes.RestrictedOperations.Reporting.ReportAccounts)]
     public async Task<ActionResult<TrialBalanceResponse>> GetTrialBalance(
         [FromQuery] DateOnly asOfDate, [FromQuery] Guid? storeId, [FromQuery] bool includeZeroBalances, CancellationToken cancellationToken) =>
-        Ok(await accountReportService.GetTrialBalanceAsync(asOfDate, storeId, isDetailed: false, includeZeroBalances, cancellationToken));
-
-    [HttpGet(ApiRoutes.AccountReports.DetailTrialBalance)]
-    [RequirePermission(PermissionCodes.Reports.DetailTrialBalance.View)]
-    [RequirePermission(PermissionCodes.RestrictedOperations.Reporting.ReportAccounts)]
-    public async Task<ActionResult<TrialBalanceResponse>> GetDetailedTrialBalance(
-        [FromQuery] DateOnly asOfDate, [FromQuery] Guid? storeId, [FromQuery] bool includeZeroBalances, CancellationToken cancellationToken) =>
-        Ok(await accountReportService.GetTrialBalanceAsync(asOfDate, storeId, isDetailed: true, includeZeroBalances, cancellationToken));
+        Ok(await accountReportService.GetTrialBalanceAsync(asOfDate, storeId, includeZeroBalances, cancellationToken));
 
     [HttpGet(ApiRoutes.AccountReports.GeneralJournal)]
     [RequirePermission(PermissionCodes.Reports.GeneralJournal.View)]

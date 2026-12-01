@@ -610,32 +610,6 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             reportRows.Sum(row => row.QuantityMissing), reportRows.Sum(row => row.ValueAmount));
     }
 
-    // Counts the transfers with count(distinct): the figures are summed over the lines, which are the only repeated rows.
-    public async Task<StockTransferSummaryResponse> BuildTransferSummaryAsync(Guid? storeId, DateOnly? fromDate, DateOnly? toDate, CancellationToken cancellationToken)
-    {
-        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
-        var companyId = currentUser.CompanyId;
-        var rows = await databaseContext.Database.SqlQuery<TransferSummaryRow>($"""
-            select fs.name as "FromStoreName", ts.name as "ToStoreName", cast(count(distinct t.id) as integer) as "TransferCount",
-                   coalesce(sum(l.qty_shipped), 0) as "QuantityShipped", coalesce(sum(l.qty_received), 0) as "QuantityReceived",
-                   coalesce(sum(l.qty_missing), 0) as "QuantityMissing", cast(coalesce(round(sum(l.qty_shipped * l.unit_cost)), 0) as bigint) as "ValueAmount"
-              from inv.transfers t
-              join core.stores fs on fs.company_id = t.company_id and fs.id = t.from_store_id
-              join core.stores ts on ts.company_id = t.company_id and ts.id = t.to_store_id
-              join inv.transfer_lines l on l.company_id = t.company_id and l.transfer_id = t.id
-             where t.company_id = {companyId} and not t.is_deleted and t.status not in ('DRAFT', 'CANCELLED')
-               and (cast({storeId} as uuid) is null or t.from_store_id = cast({storeId} as uuid) or t.to_store_id = cast({storeId} as uuid))
-               and (cast({fromDate} as date) is null or t.created_at::date >= cast({fromDate} as date))
-               and (cast({toDate} as date) is null or t.created_at::date <= cast({toDate} as date))
-             group by fs.name, ts.name
-             order by fs.name, ts.name
-            """).ToListAsync(cancellationToken);
-        var summaryRows = rows.Select(row => new StockTransferSummaryRowResponse(row.FromStoreName, row.ToStoreName, row.TransferCount, row.QuantityShipped,
-            row.QuantityReceived, row.QuantityMissing, row.ValueAmount)).ToList();
-        return new StockTransferSummaryResponse(summaryRows, summaryRows.Sum(row => row.TransferCount), summaryRows.Sum(row => row.QuantityShipped),
-            summaryRows.Sum(row => row.QuantityReceived), summaryRows.Sum(row => row.QuantityMissing), summaryRows.Sum(row => row.ValueAmount));
-    }
-
     // ------------------------------------------------------------------ reconciliation
 
     public async Task<StockReconciliationResponse> ReconcileAsync(Guid? storeId, CancellationToken cancellationToken)

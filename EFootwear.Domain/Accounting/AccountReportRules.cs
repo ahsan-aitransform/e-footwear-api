@@ -9,6 +9,9 @@ public static class AccountReportRules
     /// <summary>How many choices a searchable account or contact dropdown returns at most.</summary>
     public const int LookupResultLimit = 50;
 
+    /// <summary>How many accounts are returned at most when nothing is typed: the dropdown then offers the whole chart of accounts.</summary>
+    public const int AccountListLimit = 5000;
+
     /// <summary>"From the beginning": the trial balance and account balance add every journal line up to the chosen date.</summary>
     public static readonly DateOnly EarliestReportDate = new(1900, 1, 1);
 

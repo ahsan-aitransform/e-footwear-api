@@ -209,7 +209,7 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
     }
 
     public async Task<TrialBalanceResponse> GetTrialBalanceAsync(
-        DateOnly asOfDate, Guid? storeId, bool isDetailed, bool includeZeroBalances, CancellationToken cancellationToken)
+        DateOnly asOfDate, Guid? storeId, bool includeZeroBalances, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
@@ -217,8 +217,7 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
 
         // Period totals from the very beginning to the date: the function's opening balance is empty and its period debit/credit are the totals.
         var accountRows = await databaseContext.Database.SqlQuery<TrialBalanceAccountRow>($"""
-            select t.out_account_id as "AccountId", t.out_code as "Code", t.out_name as "Title", t.out_main_type as "MainTypeCode",
-                   a.group_code as "GroupCode", coalesce(g.name, 'Group ' || a.group_code) as "GroupTitle",
+            select t.out_main_type as "MainTypeCode", a.group_code as "GroupCode", coalesce(g.name, 'Group ' || a.group_code) as "GroupTitle",
                    cast(t.out_period_debit as bigint) as "TotalDebit", cast(t.out_period_credit as bigint) as "TotalCredit"
               from rpt.trial_balance({companyId}, {fromDate}, {asOfDate}, {storeId}) t
               join acct.accounts a on a.company_id = {companyId} and a.id = t.out_account_id
@@ -226,24 +225,18 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
              order by a.group_code, t.out_code
             """).ToListAsync(cancellationToken);
 
-        var shownAccounts = accountRows.Where(row => includeZeroBalances || row.TotalDebit + row.TotalCredit != 0).ToList();
-        var rows = new List<TrialBalanceRowResponse>();
-        foreach (var group in shownAccounts.GroupBy(row => (row.GroupCode, row.GroupTitle, row.MainTypeCode)))
-        {
-            var groupDebit = group.Sum(row => row.TotalDebit);
-            var groupCredit = group.Sum(row => row.TotalCredit);
-            rows.Add(ToTrialBalanceRow(TrialBalanceRowKindCodes.Group, group.Key.GroupCode, group.Key.GroupTitle, null, null, null, group.Key.MainTypeCode, groupDebit, groupCredit));
-            if (!isDetailed) continue;
-            rows.AddRange(group.Select(row => ToTrialBalanceRow(
-                TrialBalanceRowKindCodes.Account, row.GroupCode, row.GroupTitle, row.AccountId, row.Code, row.Title, row.MainTypeCode, row.TotalDebit, row.TotalCredit)));
-        }
+        // A head is listed when one of its accounts is: with zero balances left out, an account nothing was ever posted to does not count.
+        var rows = accountRows
+            .Where(row => includeZeroBalances || row.TotalDebit + row.TotalCredit != 0)
+            .GroupBy(row => (row.GroupCode, row.GroupTitle, row.MainTypeCode))
+            .Select(group => ToTrialBalanceRow(group.Key.GroupCode, group.Key.GroupTitle, group.Key.MainTypeCode,
+                                               group.Sum(row => row.TotalDebit), group.Sum(row => row.TotalCredit)))
+            .ToList();
 
-        // Totals add the GROUP rows only: an account row repeats what its group row already counted.
-        var groupRows = rows.Where(row => row.RowKindCode == TrialBalanceRowKindCodes.Group).ToList();
-        var totalDebit = groupRows.Sum(row => row.TotalDebitAmount);
-        var totalCredit = groupRows.Sum(row => row.TotalCreditAmount);
-        return new TrialBalanceResponse(asOfDate, storeId, isDetailed, rows, totalDebit, totalCredit,
-                                        groupRows.Sum(row => row.BalanceDebitAmount), groupRows.Sum(row => row.BalanceCreditAmount),
+        var totalDebit = rows.Sum(row => row.TotalDebitAmount);
+        var totalCredit = rows.Sum(row => row.TotalCreditAmount);
+        return new TrialBalanceResponse(asOfDate, storeId, rows, totalDebit, totalCredit,
+                                        rows.Sum(row => row.BalanceDebitAmount), rows.Sum(row => row.BalanceCreditAmount),
                                         totalDebit == totalCredit);
     }
 
@@ -286,13 +279,10 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
     private static AccountLookupItemResponse ToLookupItem(AccountRow row) =>
         new(row.AccountId, row.Code, row.Title, row.MainTypeCode, row.GroupCode, row.GroupTitle, row.StoreId, row.StoreName);
 
-    private static TrialBalanceRowResponse ToTrialBalanceRow(
-        string rowKindCode, string groupCode, string groupTitle, Guid? accountId, string? accountCode, string? accountTitle,
-        string mainTypeCode, long totalDebit, long totalCredit)
+    private static TrialBalanceRowResponse ToTrialBalanceRow(string groupCode, string groupTitle, string mainTypeCode, long totalDebit, long totalCredit)
     {
         var netBalance = totalDebit - totalCredit;
-        return new TrialBalanceRowResponse(rowKindCode, groupCode, groupTitle, accountId, accountCode, accountTitle, mainTypeCode,
-                                           totalDebit, totalCredit, Math.Max(netBalance, 0), Math.Max(-netBalance, 0));
+        return new TrialBalanceRowResponse(groupCode, groupTitle, mainTypeCode, totalDebit, totalCredit, Math.Max(netBalance, 0), Math.Max(-netBalance, 0));
     }
 
     private sealed class AccountRow
@@ -339,9 +329,6 @@ public sealed class AccountReportRepository(DatabaseSession databaseSession, ICu
 
     private sealed class TrialBalanceAccountRow
     {
-        public Guid AccountId { get; set; }
-        public string Code { get; set; } = "";
-        public string Title { get; set; } = "";
         public string MainTypeCode { get; set; } = "";
         public string GroupCode { get; set; } = "";
         public string GroupTitle { get; set; } = "";

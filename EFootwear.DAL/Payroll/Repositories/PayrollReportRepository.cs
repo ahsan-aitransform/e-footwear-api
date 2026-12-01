@@ -7,9 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace EFootwear.DAL.Payroll.Repositories;
 
 /// <summary>
-/// The Staff Salary and Salary Outstanding reports. Both read the salary sheet lines that are not cancelled (hr.payroll_lines; Salary Outstanding through
-/// hr.v_salary_outstanding), one row per line, so no join can multiply a financial figure. The totals are taken over every matching line, not only the rows
-/// returned. The payroll tables are isolated by company and store; the queries also name the caller's stores.
+/// The Staff Salary report. It reads the salary sheet lines that are not cancelled (hr.payroll_lines), one row per line, so no join can multiply a
+/// financial figure. The totals are taken over every matching line, not only the rows returned. The payroll tables are isolated by company and store; the
+/// query also names the caller's stores.
 /// </summary>
 public sealed class PayrollReportRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IPayrollReportRepository
 {
@@ -24,16 +24,6 @@ public sealed class PayrollReportRepository(DatabaseSession databaseSession, ICu
           and (cast({1} as uuid) is null or l.store_id = cast({1} as uuid))
           and (cast({4} as uuid) is null or l.staff_id = cast({4} as uuid))
           and (cast({5} as boolean) or l.store_id = any(cast({6} as uuid[])))
-        """;
-
-    // Parameters: 0 company, 1 store, 2 employee, 3 may use every store, 4 the stores the caller may use.
-    private const string SalaryOutstandingFromAndWhere = """
-        from hr.v_salary_outstanding v
-        join core.stores s on s.company_id = v.company_id and s.id = v.store_id
-        where v.company_id = {0} and v.status = 'APPROVED' and v.outstanding_amount > 0
-          and (cast({1} as uuid) is null or v.store_id = cast({1} as uuid))
-          and (cast({2} as uuid) is null or v.staff_id = cast({2} as uuid))
-          and (cast({3} as boolean) or v.store_id = any(cast({4} as uuid[])))
         """;
 
     public async Task<StaffSalaryReportResponse> GetStaffSalaryReportAsync(StaffSalaryReportRequest request, int rowLimit, CancellationToken cancellationToken)
@@ -76,37 +66,6 @@ public sealed class PayrollReportRepository(DatabaseSession databaseSession, ICu
             totals.TotalOutstanding, totals.LineCount, rows.Count > rowLimit);
     }
 
-    public async Task<SalaryOutstandingReportResponse> GetSalaryOutstandingReportAsync(SalaryOutstandingReportRequest request, int rowLimit, CancellationToken cancellationToken)
-    {
-        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
-        object?[] filterParameters =
-        [
-            currentUser.CompanyId, request.StoreId, request.StaffId, currentUser.HasAccessToAllStores, currentUser.AssignedStoreIds.ToArray(),
-        ];
-
-        var totals = await databaseContext.Database.SqlQueryRaw<OutstandingTotalsRow>($$"""
-            select cast(coalesce(sum(v.net_pay), 0) as bigint) as "TotalNetPay",
-                   cast(coalesce(sum(v.paid_amount), 0) as bigint) as "TotalPaid",
-                   cast(coalesce(sum(v.outstanding_amount), 0) as bigint) as "TotalOutstanding",
-                   count(*) as "LineCount"
-            {{SalaryOutstandingFromAndWhere}}
-            """, filterParameters).SingleAsync(cancellationToken);
-
-        var parameters = filterParameters.Concat(new object?[] { rowLimit + 1 }).ToArray();
-        var rows = await databaseContext.Database.SqlQueryRaw<OutstandingRow>($$"""
-            select v.period_month as "PeriodMonth", v.store_id as "StoreId", s.name as "StoreName", v.staff_id as "StaffId",
-                   v.employee_name as "EmployeeName", v.net_pay as "NetPay", v.paid_amount as "PaidAmount", v.outstanding_amount as "OutstandingAmount"
-            {{SalaryOutstandingFromAndWhere}}
-             order by v.period_month, s.name, v.employee_name
-             limit {5}
-            """, parameters).ToListAsync(cancellationToken);
-
-        return new SalaryOutstandingReportResponse(
-            rows.Take(rowLimit).Select(row => new SalaryOutstandingReportRowResponse(
-                row.PeriodMonth, row.StoreId, row.StoreName, row.StaffId, row.EmployeeName, row.NetPay, row.PaidAmount, row.OutstandingAmount)).ToList(),
-            totals.TotalNetPay, totals.TotalPaid, totals.TotalOutstanding, totals.LineCount, rows.Count > rowLimit);
-    }
-
     private sealed class StaffSalaryTotalsRow
     {
         public long TotalBaseSalary { get; set; }
@@ -136,25 +95,5 @@ public sealed class PayrollReportRepository(DatabaseSession databaseSession, ICu
         public long PaidAmount { get; set; }
         public long OutstandingAmount { get; set; }
         public string StatusCode { get; set; } = "";
-    }
-
-    private sealed class OutstandingTotalsRow
-    {
-        public long TotalNetPay { get; set; }
-        public long TotalPaid { get; set; }
-        public long TotalOutstanding { get; set; }
-        public long LineCount { get; set; }
-    }
-
-    private sealed class OutstandingRow
-    {
-        public DateOnly PeriodMonth { get; set; }
-        public Guid StoreId { get; set; }
-        public string StoreName { get; set; } = "";
-        public Guid StaffId { get; set; }
-        public string EmployeeName { get; set; } = "";
-        public long NetPay { get; set; }
-        public long PaidAmount { get; set; }
-        public long OutstandingAmount { get; set; }
     }
 }
