@@ -25,4 +25,5 @@ public sealed record CommissionEntryResponse(
     long CommissionAmount,
     string StatusCode,
     DateTimeOffset? ApprovedAt,
-    DateOnly? SalaryMonth);
+    DateOnly? SalaryMonth,
+    string SavedAt);

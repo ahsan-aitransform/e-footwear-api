@@ -12,9 +12,6 @@ public static class AccountReportRules
     /// <summary>How many accounts are returned at most when nothing is typed: the dropdown then offers the whole chart of accounts.</summary>
     public const int AccountListLimit = 5000;
 
-    /// <summary>"From the beginning": the trial balance and account balance add every journal line up to the chosen date.</summary>
-    public static readonly DateOnly EarliestReportDate = new(1900, 1, 1);
-
     public const string MainTypeFilterPrefix = "MAIN_TYPE:";
     public const string GroupFilterPrefix = "GROUP:";
     public const string ContactsFilterPrefix = "CONTACTS:";

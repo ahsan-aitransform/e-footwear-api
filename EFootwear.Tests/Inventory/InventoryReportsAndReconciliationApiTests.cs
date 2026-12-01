@@ -32,6 +32,7 @@ public class InventoryReportsAndReconciliationApiTests(ApiTestEnvironment enviro
         var voided = await PostAdjustmentAsync(owner, scenario.FirstStoreId, item.VariantId, 7);
         await OwnerCompanyScenario.PostJsonAsync(owner, $"{AdjustmentUrl(voided.GetProperty("id").GetGuid())}/void", new { reason = "Typed twice", clientTransactionId = Guid.NewGuid() });
 
+        await environment.SaveRecordsOnTheirOwnDatesAsync(scenario.CompanyId);
         var report = await GetJsonAsync(owner, $"{AdjustmentReport}?storeId={scenario.FirstStoreId}&fromDate={TestDate}&toDate={TestDate}");
 
         Assert.Equal(2, report.GetProperty("rows").GetArrayLength());

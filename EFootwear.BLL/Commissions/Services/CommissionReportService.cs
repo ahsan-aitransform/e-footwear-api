@@ -1,4 +1,5 @@
 using EFootwear.BLL.Commissions.Abstractions;
+using EFootwear.BLL.Common;
 using EFootwear.BLL.Commissions.Contracts;
 using EFootwear.BLL.Core.Services;
 using EFootwear.Domain.Commissions;
@@ -27,6 +28,7 @@ public sealed class CommissionReportService(ICommissionReportRepository commissi
     private async Task EnsureRequestIsValidAsync(CommissionReportRequest request, CancellationToken cancellationToken)
     {
         CommissionRules.EnsureDateRangeIsValid(request.FromDate, request.ToDate);
+        SavedTimeRange.Create(request.FromDate, request.FromTime, request.ToDate, request.ToTime);   // refuses times in the wrong order
         if (request.StoreId is { } storeId) await storeAccessGuard.EnsureAccessibleAsync(storeId, cancellationToken);
     }
 }

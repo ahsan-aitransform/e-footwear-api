@@ -93,6 +93,7 @@ internal sealed class AuditHeaderRow
 
 internal sealed class AuditListRow
 {
+    public string SavedAt { get; set; } = "";
     public Guid Id { get; set; }
     public Guid StoreId { get; set; }
     public string StoreName { get; set; } = "";
@@ -123,6 +124,7 @@ internal sealed class AuditLineRow
 
 internal sealed class ClaimRow
 {
+    public string SavedAt { get; set; } = "";
     public Guid Id { get; set; }
     public Guid StoreId { get; set; }
     public string StoreName { get; set; } = "";
@@ -203,6 +205,7 @@ internal sealed class LossCaseRow
 
 internal sealed class AdjustmentReportRow
 {
+    public string SavedAt { get; set; } = "";
     public string StoreName { get; set; } = "";
     public long DocumentNumber { get; set; }
     public DateOnly DocumentDate { get; set; }
@@ -216,6 +219,7 @@ internal sealed class AdjustmentReportRow
 
 internal sealed class TransferReportRow
 {
+    public string SavedAt { get; set; } = "";
     public Guid TransferId { get; set; }
     public long TransferNumber { get; set; }
     public string FromStoreName { get; set; } = "";
