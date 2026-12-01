@@ -1,5 +1,6 @@
 using EFootwear.BLL.Abstractions;
 using EFootwear.BLL.Commissions.Abstractions;
+using EFootwear.BLL.Common;
 using EFootwear.BLL.Commissions.Contracts;
 using EFootwear.DAL.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -7,8 +8,8 @@ using Microsoft.EntityFrameworkCore;
 namespace EFootwear.DAL.Commissions.Repositories;
 
 /// <summary>
-/// The commission reports. Both read hr.commission_entries one row per entry (shared SQL with the entries list), so the summary of a period equals the commission
-/// the salary sheet takes for it. Cancelled entries are left out. The totals are taken over every matching entry, not only the rows returned.
+/// The commission reports. Both read hr.commission_entries one row per entry (shared SQL with the entries list), limited to the entries saved in the
+/// asked time. Cancelled entries are left out. The totals are taken over every matching entry, not only the rows returned.
 /// </summary>
 public sealed class CommissionReportRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : ICommissionReportRepository
 {
@@ -26,12 +27,12 @@ public sealed class CommissionReportRepository(DatabaseSession databaseSession, 
                    cast(coalesce(sum(e.commission_amount) filter (where e.status in ('APPROVED', 'ON_HOLD')), 0) as bigint) as "TotalApprovedAmount",
                    cast(coalesce(sum(e.commission_amount) filter (where e.status = 'PAID'), 0) as bigint) as "TotalPaidAmount",
                    count(distinct e.staff_id) as "StaffCount"
-            {{CommissionEntrySql.FromAndWhere}}
+            {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}
             """, filterParameters).SingleAsync(cancellationToken);
 
         var parameters = filterParameters.Concat(new object?[] { rowLimit + 1 }).ToArray();
         var rows = await databaseContext.Database.SqlQueryRaw<SummaryRow>($$"""
-            select e.staff_id as "StaffId", p.code as "StaffCode", p.name as "StaffName",
+            select e.staff_id as "StaffId", p.code as "StaffCode", p.name as "StaffName", e.store_id as "StoreId", s.name as "StoreName",
                    cast(coalesce(sum(e.base_amount), 0) as bigint) as "BaseAmount",
                    cast(coalesce(sum(e.commission_amount) filter (where e.entry_type = 'EARN'), 0) as bigint) as "EarnedAmount",
                    cast(coalesce(sum(e.commission_amount) filter (where e.entry_type = 'REVERSAL'), 0) as bigint) as "ReversedAmount",
@@ -39,16 +40,16 @@ public sealed class CommissionReportRepository(DatabaseSession databaseSession, 
                    cast(coalesce(sum(e.commission_amount) filter (where e.status = 'PENDING'), 0) as bigint) as "PendingAmount",
                    cast(coalesce(sum(e.commission_amount) filter (where e.status in ('APPROVED', 'ON_HOLD')), 0) as bigint) as "ApprovedAmount",
                    cast(coalesce(sum(e.commission_amount) filter (where e.status = 'PAID'), 0) as bigint) as "PaidAmount"
-            {{CommissionEntrySql.FromAndWhere}}
-             group by e.staff_id, p.code, p.name
-             order by p.name, e.staff_id
-             limit {9}
+            {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}
+             group by e.staff_id, p.code, p.name, e.store_id, s.name
+             order by p.name, e.staff_id, s.name
+             limit {11}
             """, parameters).ToListAsync(cancellationToken);
 
         return new CommissionSummaryReportResponse(
             rows.Take(rowLimit).Select(row => new CommissionSummaryRowResponse(
                 row.StaffId, row.StaffCode, row.StaffName, row.BaseAmount, row.EarnedAmount, row.ReversedAmount, row.NetAmount,
-                row.PendingAmount, row.ApprovedAmount, row.PaidAmount)).ToList(),
+                row.PendingAmount, row.ApprovedAmount, row.PaidAmount, row.StoreId, row.StoreName)).ToList(),
             totals.TotalBaseAmount, totals.TotalEarnedAmount, totals.TotalReversedAmount, totals.TotalNetAmount, totals.TotalPendingAmount,
             totals.TotalApprovedAmount, totals.TotalPaidAmount, totals.StaffCount, rows.Count > rowLimit);
     }
@@ -62,25 +63,30 @@ public sealed class CommissionReportRepository(DatabaseSession databaseSession, 
             select cast(coalesce(sum(e.base_amount), 0) as bigint) as "TotalBaseAmount",
                    cast(coalesce(sum(e.commission_amount), 0) as bigint) as "TotalCommissionAmount",
                    count(*) as "EntryCount"
-            {{CommissionEntrySql.FromAndWhere}}
+            {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}
             """, filterParameters).SingleAsync(cancellationToken);
 
         var parameters = filterParameters.Concat(new object?[] { rowLimit + 1 }).ToArray();
         var rows = await databaseContext.Database.SqlQueryRaw<CommissionEntrySql.EntryRow>($$"""
-            select {{CommissionEntrySql.Columns}} {{CommissionEntrySql.FromAndWhere}}
+            select {{CommissionEntrySql.Columns}} {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}
              order by p.name, e.sale_date, i.invoice_no, e.id
-             limit {9}
+             limit {11}
             """, parameters).ToListAsync(cancellationToken);
 
         return new CommissionDetailReportResponse(
             rows.Take(rowLimit).Select(CommissionEntrySql.ToResponse).ToList(), totals.TotalBaseAmount, totals.TotalCommissionAmount, totals.EntryCount, rows.Count > rowLimit);
     }
 
-    private object?[] BuildFilterParameters(CommissionReportRequest request) =>
-    [
-        currentUser.CompanyId, request.StoreId, request.StaffId, null, request.FromDate, request.ToDate,
-        currentUser.HasAccessToAllStores, currentUser.AssignedStoreIds.ToArray(), null,
-    ];
+    // The reports go by the time an entry was saved, so the sale-date places (4 and 5) stay empty.
+    private object?[] BuildFilterParameters(CommissionReportRequest request)
+    {
+        var savedRange = SavedTimeRange.Create(request.FromDate, request.FromTime, request.ToDate, request.ToTime);
+        return
+        [
+            currentUser.CompanyId, request.StoreId, request.StaffId, null, null, null,
+            currentUser.HasAccessToAllStores, currentUser.AssignedStoreIds.ToArray(), null, savedRange.From, savedRange.Before,
+        ];
+    }
 
     private sealed class SummaryTotalsRow
     {
@@ -99,6 +105,8 @@ public sealed class CommissionReportRepository(DatabaseSession databaseSession, 
         public Guid StaffId { get; set; }
         public string StaffCode { get; set; } = "";
         public string StaffName { get; set; } = "";
+        public Guid StoreId { get; set; }
+        public string StoreName { get; set; } = "";
         public long BaseAmount { get; set; }
         public long EarnedAmount { get; set; }
         public long ReversedAmount { get; set; }

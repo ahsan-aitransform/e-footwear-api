@@ -15,6 +15,7 @@ internal static class CommissionEntrySql
     /// </summary>
     public const string FromAndWhere = """
         from hr.commission_entries e
+        join platform.companies co on co.id = e.company_id
         join core.stores s on s.company_id = e.company_id and s.id = e.store_id
         join contacts.staff p on p.company_id = e.company_id and p.id = e.staff_id
         join hr.commission_plans pl on pl.company_id = e.company_id and pl.id = e.plan_id
@@ -31,12 +32,18 @@ internal static class CommissionEntrySql
                or pl.name ilike cast({8} as text) escape '\' or cast(i.invoice_no as text) ilike cast({8} as text) escape '\')
         """;
 
+    /// <summary>Added by the reports after <see cref="FromAndWhere"/>: the entries saved in a time. Parameters: 9 from, 10 before.</summary>
+    public const string SavedInRange = """
+         and timezone(co.timezone, e.created_at) >= cast({9} as timestamp) and timezone(co.timezone, e.created_at) < cast({10} as timestamp)
+        """;
+
     public const string Columns = """
         e.id as "Id", e.store_id as "StoreId", s.name as "StoreName", e.staff_id as "StaffId", p.code as "StaffCode", p.name as "StaffName",
         e.plan_id as "PlanId", pl.name as "PlanName", e.sale_date as "SaleDate", e.invoice_id as "InvoiceId", i.invoice_no as "InvoiceNumber",
         e.entry_type as "EntryTypeCode", e.calc_type as "CalculationTypeCode", e.rate as "Rate", e.fixed_amount as "FixedAmountPerPiece",
         e.qty as "Quantity", e.base_amount as "BaseAmount", e.commission_amount as "CommissionAmount", e.status as "StatusCode",
-        e.approved_at as "ApprovedAt", l.period_month as "SalaryMonth"
+        e.approved_at as "ApprovedAt", l.period_month as "SalaryMonth",
+        to_char(timezone(co.timezone, e.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt"
         """;
 
     internal sealed class EntryRow
@@ -62,10 +69,11 @@ internal static class CommissionEntrySql
         public string StatusCode { get; set; } = "";
         public DateTimeOffset? ApprovedAt { get; set; }
         public DateOnly? SalaryMonth { get; set; }
+        public string SavedAt { get; set; } = "";
     }
 
     internal static CommissionEntryResponse ToResponse(EntryRow row) => new(
         row.Id, row.StoreId, row.StoreName, row.StaffId, row.StaffCode, row.StaffName, row.PlanId, row.PlanName, row.SaleDate, row.InvoiceId,
         row.InvoiceNumber, row.EntryTypeCode, row.CalculationTypeCode, row.Rate, row.FixedAmountPerPiece, row.Quantity, row.BaseAmount,
-        row.CommissionAmount, row.StatusCode, row.ApprovedAt, row.SalaryMonth);
+        row.CommissionAmount, row.StatusCode, row.ApprovedAt, row.SalaryMonth, row.SavedAt);
 }

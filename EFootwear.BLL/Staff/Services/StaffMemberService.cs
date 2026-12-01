@@ -40,8 +40,8 @@ public sealed class StaffMemberService(
         return staffRepository.SearchAsync(filter, pageRequest.Normalized(), cancellationToken);
     }
 
-    public Task<IReadOnlyList<StaffMemberLookupItemResponse>> LookupAsync(string? searchText, CancellationToken cancellationToken) =>
-        staffRepository.LookupAsync(string.IsNullOrWhiteSpace(searchText) ? null : searchText.Trim(), LookupMaximumItemCount, cancellationToken);
+    public Task<IReadOnlyList<StaffMemberLookupItemResponse>> LookupAsync(string? searchText, Guid? storeId, CancellationToken cancellationToken) =>
+        staffRepository.LookupAsync(string.IsNullOrWhiteSpace(searchText) ? null : searchText.Trim(), storeId, LookupMaximumItemCount, cancellationToken);
 
     public async Task<StaffMemberDetailResponse> GetAsync(Guid staffId, CancellationToken cancellationToken) =>
         await staffRepository.FindDetailAsync(staffId, cancellationToken)

@@ -119,6 +119,16 @@ public sealed class StockAuditService(
         return await readRepository.SearchAuditsAsync(filter, pageRequest.Normalized(), cancellationToken);
     }
 
+    /// <summary>The audits of the Stock Audit Report: the dates and times are those the audits were saved, not the audit dates.</summary>
+    public async Task<PagedResult<StockAuditListItemResponse>> SearchForReportAsync(
+        StockAuditSearchFilter filter, TimeOnly? fromTime, TimeOnly? toTime, PageRequest pageRequest, CancellationToken cancellationToken)
+    {
+        if (filter.StoreId is not null) InventoryRequestValidator.EnsureStoreAccess(currentUser, filter.StoreId.Value);
+        InventoryRequestValidator.EnsureDateRange(filter.FromDate, filter.ToDate);
+        var savedRange = SavedTimeRange.Create(filter.FromDate, fromTime, filter.ToDate, toTime);
+        return await readRepository.SearchAuditsAsync(filter with { FromDate = null, ToDate = null }, pageRequest.Normalized(), cancellationToken, savedRange);
+    }
+
     private static string Describe(string statusCode) => statusCode == InventoryDocumentStatusCodes.PendingApproval
         ? "waiting for the owner's approval"
         : statusCode.ToLowerInvariant();

@@ -11,7 +11,8 @@ public sealed record StockAdjustmentReportRowResponse(
     decimal AddedQuantity,
     decimal RemovedQuantity,
     long UnitCostAmount,
-    long ValueAmount);
+    long ValueAmount,
+    string SavedAt);
 
 public sealed record StockAdjustmentReportResponse(
     IReadOnlyList<StockAdjustmentReportRowResponse> Rows,
@@ -32,7 +33,8 @@ public sealed record StockTransferReportRowResponse(
     decimal QuantityShipped,
     decimal QuantityReceived,
     decimal QuantityMissing,
-    long ValueAmount);
+    long ValueAmount,
+    string SavedAt);
 
 public sealed record StockTransferReportResponse(
     IReadOnlyList<StockTransferReportRowResponse> Rows,
@@ -47,4 +49,5 @@ public sealed record ProductClaimReportResponse(
     long TotalValueAmount);
 
 /// <summary>Scope of the Transfer Report (docx 8.21): ALL, BY_TRANSFER (one number) or BY_STORE.</summary>
-public sealed record StockTransferReportFilter(string ScopeCode, long? TransferNumber, Guid? StoreId, DateOnly? FromDate, DateOnly? ToDate);
+public sealed record StockTransferReportFilter(
+    string ScopeCode, long? TransferNumber, Guid? StoreId, DateOnly? FromDate, DateOnly? ToDate, TimeOnly? FromTime = null, TimeOnly? ToTime = null);

@@ -40,7 +40,7 @@ public sealed class StaffMemberRepository(DatabaseSession databaseSession, ICurr
         return await rows.ToCursorPageAsync(SortableStaffFields.OrderFor(pageRequest, row => row.Staff.Id), pageRequest, totalItemCount, ToListItem, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<StaffMemberLookupItemResponse>> LookupAsync(string? searchText, int maximumItemCount, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<StaffMemberLookupItemResponse>> LookupAsync(string? searchText, Guid? storeId, int maximumItemCount, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
@@ -53,6 +53,8 @@ public sealed class StaffMemberRepository(DatabaseSession databaseSession, ICurr
                                           || EF.Functions.ILike(member.Code, pattern, LikePattern.EscapeCharacter)
                                           || (member.Phone != null && EF.Functions.ILike(member.Phone, pattern, LikePattern.EscapeCharacter)));
         }
+
+        if (storeId is not null) staff = staff.Where(member => member.CurrentStoreId == storeId);
 
         return await staff.OrderBy(member => member.Name).ThenBy(member => member.Id).Take(maximumItemCount)
             .Select(member => new StaffMemberLookupItemResponse(member.Id, member.Code, member.Name, member.Phone, member.CurrentStoreId))

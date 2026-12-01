@@ -88,6 +88,7 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         await PostSaleBySalesmanAsync(environment, scenario, item, 1, salesmanId);
         await PostSaleBySalesmanAsync(environment, scenario, item, 1, otherSalesmanId);
 
+        await environment.SaveRecordsOnTheirOwnDatesAsync(scenario.CompanyId);
         var report = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SummaryReportUrl(scenario.FirstStoreId)));
         var rows = report.GetProperty("rows").EnumerateArray().ToList();
         Assert.Equal(40, rows.Single(row => row.GetProperty("staffId").GetGuid() == salesmanId).GetProperty("netAmount").GetInt64());
@@ -105,6 +106,7 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SalesTestHelpers.ExchangesUrl,
             SalesTestHelpers.SameArticleExchangeBody(scenario.FirstStoreId, item, SalesTestHelpers.FirstLineId(invoice), 2));
 
+        await environment.SaveRecordsOnTheirOwnDatesAsync(scenario.CompanyId);
         var report = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SummaryReportUrl(scenario.FirstStoreId)));
         Assert.Equal(60, report.GetProperty("totalEarnedAmount").GetInt64());
         Assert.Equal(-60, report.GetProperty("totalReversedAmount").GetInt64());
@@ -162,6 +164,7 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         var totals = await GetTotalsAsync(scenario.OwnerClient);
         Assert.Equal(60, totals.GetProperty("paidAmount").GetInt64());
         Assert.Equal(0, totals.GetProperty("approvedAmount").GetInt64());
+        await environment.SaveRecordsOnTheirOwnDatesAsync(scenario.CompanyId);
         var report = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SummaryReportUrl(scenario.FirstStoreId)));
         Assert.Equal(60, report.GetProperty("totalPaidAmount").GetInt64());
         var entry = (await ListEntriesAsync(scenario.OwnerClient, "statusCode=PAID")).GetProperty("items")[0];
@@ -177,6 +180,7 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         await PostSaleBySalesmanAsync(environment, scenario, item, 3, salesmanId);
         await PostSaleBySalesmanAsync(environment, scenario, item, 1, otherSalesmanId);
 
+        await environment.SaveRecordsOnTheirOwnDatesAsync(scenario.CompanyId);
         var summary = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SummaryReportUrl(scenario.FirstStoreId)));
         var detail = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(DetailReportUrl(scenario.FirstStoreId)));
         Assert.Equal(2, summary.GetProperty("staffCount").GetInt64());

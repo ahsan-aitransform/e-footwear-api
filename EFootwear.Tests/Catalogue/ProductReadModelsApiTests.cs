@@ -152,6 +152,47 @@ public class ProductReadModelsApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task Stock_on_several_stores_sorts_by_each_column_in_both_directions_and_across_pages()
+    {
+        var (scenario, lookups) = await NewCompanyAsync();
+        var secondStore = await scenario.CreateStoreAsync("S2");
+        var alpha = await CreateAsync(scenario.OwnerClient, lookups, "Alpha Runner", Variant("9", 1, 2), Variant("10", 1, 2));
+        var beta = await CreateAsync(scenario.OwnerClient, lookups, "Beta Boot", Variant("8", 1, 2));
+        await SeedStockAsync(environment, scenario.CompanyId, scenario.FirstStoreId, alpha.Variants[0].VariantId, 5);
+        await SeedStockAsync(environment, scenario.CompanyId, secondStore, alpha.Variants[1].VariantId, 2);
+        await SeedStockAsync(environment, scenario.CompanyId, scenario.FirstStoreId, beta.Variants[0].VariantId, 9);
+
+        // one row per page, so that the order also has to hold from one page to the next
+        async Task<List<string>> ColumnAsync(string sortField, string direction, string column)
+        {
+            var values = new List<string>();
+            string? cursor = null;
+            do
+            {
+                var page = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(
+                    $"{Url(ApiRoutes.Products.StockByStore)}?pageSize=1&sortField={sortField}&sortDirection={direction}" + (cursor is null ? "" : $"&cursor={cursor}")));
+                values.AddRange(page.GetProperty("items").EnumerateArray().Select(row => row.GetProperty(column).ToString()));
+                cursor = page.GetProperty("nextCursor").GetString();
+            }
+            while (cursor is not null);
+            return values;
+        }
+
+        foreach (var column in new[] { "barcode", "storeName", "productName" })
+        {
+            var ascending = await ColumnAsync(column, "Ascending", column);
+            Assert.Equal(3, ascending.Count);
+            Assert.Equal(ascending.OrderBy(value => value, StringComparer.OrdinalIgnoreCase), ascending);
+            Assert.Equal(ascending.AsEnumerable().Reverse(), await ColumnAsync(column, "Descending", column));
+        }
+        Assert.Equal(["2", "5", "9"], (await ColumnAsync("stockQuantity", "Ascending", "stockQuantity")).Select(value => value.Split('.')[0]));
+        Assert.Equal(["9", "5", "2"], (await ColumnAsync("stockQuantity", "Descending", "stockQuantity")).Select(value => value.Split('.')[0]));
+        // sizes by their value, not by their letters
+        Assert.Equal(["8", "9", "10"], await ColumnAsync("sizeCode", "Ascending", "sizeCode"));
+        Assert.Equal(["10", "9", "8"], await ColumnAsync("sizeCode", "Descending", "sizeCode"));
+    }
+
+    [Fact]
     public async Task Another_company_never_sees_the_stock_of_a_product_it_does_not_own()
     {
         var (scenario, lookups) = await NewCompanyAsync();

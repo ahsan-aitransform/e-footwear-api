@@ -35,6 +35,7 @@ public class AccountReportApiTests(ApiTestEnvironment environment)
         await PostVoucherAsync(scenario.OwnerClient, PaymentUrl, VoucherBody(scenario.FirstStoreId, VendorTarget(vendorId), AccountTarget(cashAccountId), 10_000, voucherDate: "2026-10-15", description: "October payment"));
         await PostVoucherAsync(scenario.OwnerClient, PaymentUrl, VoucherBody(scenario.FirstStoreId, VendorTarget(vendorId), AccountTarget(cashAccountId), 60_000, description: "November payment"));
         await PostVoucherAsync(scenario.OwnerClient, ReceiptUrl, VoucherBody(scenario.FirstStoreId, AccountTarget(cashAccountId), CustomerTarget(customerId), 25_000, description: "Customer receipt"));
+        await environment.SaveRecordsOnTheirOwnDatesAsync(scenario.CompanyId);
         return (scenario, vendorId, customerId, cashAccountId);
     }
 
@@ -83,13 +84,80 @@ public class AccountReportApiTests(ApiTestEnvironment environment)
             select $1, 'EXTRA-' || n, 'ASSET', '101', 'Extra account ' || n, '00000000-0000-0000-0000-000000000000'::uuid from generate_series(1, 60) n
             """, scenario.CompanyId);
         var accountCount = await environment.Database.QueryScalarAsOwnerAsync<long>(
-            "select count(*) from acct.accounts where company_id = $1", scenario.CompanyId);
+            "select count(*) from acct.accounts where company_id = $1 and coalesce(system_role, '') <> 'SALARY_EXPENSE'", scenario.CompanyId);
 
         var all = await GetAsync(scenario.OwnerClient, ApiRoutes.AccountReports.Accounts);
         var searched = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.AccountReports.Accounts}?searchText=Extra");
 
         Assert.Equal(accountCount, all.GetArrayLength());
         Assert.Equal(50, searched.GetArrayLength());
+        // the salary expense account each store has is not offered
+        Assert.DoesNotContain(all.EnumerateArray(), account => account.GetProperty("code").GetString()!.StartsWith("SALARY-", StringComparison.Ordinal));
+
+        // with a store chosen: its own accounts only
+        await scenario.CreateStoreAsync("ST2");
+        var ofFirstStore = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.AccountReports.Accounts}?storeId={scenario.FirstStoreId}");
+        Assert.NotEmpty(ofFirstStore.EnumerateArray());
+        Assert.All(ofFirstStore.EnumerateArray(), account => Assert.Equal(scenario.FirstStoreId, account.GetProperty("storeId").GetGuid()));
+    }
+
+    [Fact]
+    public async Task The_account_types_offered_for_a_store_are_those_it_has_accounts_in()
+    {
+        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
+        async Task<List<string>> FilterCodesAsync(string query) =>
+            (await GetAsync(scenario.OwnerClient, ApiRoutes.AccountReports.BalanceTypes + query)).EnumerateArray()
+            .Select(option => option.GetProperty("filterCode").GetString()!).ToList();
+
+        var everything = await FilterCodesAsync("");
+        var ofStore = await FilterCodesAsync($"?storeId={scenario.FirstStoreId}");
+
+        // a store has cash, sales, stock, cost of goods sold and stock loss accounts; capital and liabilities are the head office's
+        Assert.Equal(
+            ["MAIN_TYPE:ASSET", "MAIN_TYPE:INCOME", "MAIN_TYPE:STOCK", "MAIN_TYPE:EXPENSE", "GROUP:101", "GROUP:401", "GROUP:501", "GROUP:601", "GROUP:602",
+             "CONTACTS:VENDOR", "CONTACTS:STAFF"],
+            ofStore);
+        Assert.All(ofStore, code => Assert.Contains(code, everything));
+        Assert.Contains("GROUP:301", everything);
+        Assert.DoesNotContain("GROUP:603", ofStore);   // only the salary expense account stands under it
+    }
+
+    [Fact]
+    public async Task The_reports_go_by_the_date_and_time_an_entry_was_saved_not_by_its_own_date()
+    {
+        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
+        var vendorId = await ContactTestHelpers.CreateVendorAsync(scenario.OwnerClient, "Back Dated Vendor");
+        var cashAccountId = await FirstStoreCashAccountIdAsync(environment, scenario.CompanyId);
+        await PostVoucherAsync(scenario.OwnerClient, PaymentUrl, VoucherBody(scenario.FirstStoreId, VendorTarget(vendorId), AccountTarget(cashAccountId), 5_000, voucherDate: "2026-10-15"));
+        // saved on 20 November at 14:30 on the company's clock, although the voucher is dated in October
+        await environment.Database.ExecuteAsOwnerAsync($"""
+            set session_replication_role = replica;
+            update acct.journal_entries set posted_at = timestamp '2026-11-20 14:30:45' at time zone 'Asia/Karachi' where company_id = '{scenario.CompanyId}';
+            set session_replication_role = default;
+            """);
+
+        async Task<long> LinesAsync(string range) =>
+            (await GetAsync(scenario.OwnerClient, $"{ApiRoutes.AccountReports.GeneralJournal}?{range}")).GetProperty("lines").GetProperty("totalCount").GetInt64();
+
+        Assert.Equal(0, await LinesAsync("fromDate=2026-10-01&toDate=2026-10-31"));
+        Assert.Equal(2, await LinesAsync("fromDate=2026-11-20&toDate=2026-11-20"));
+        Assert.Equal(2, await LinesAsync("fromDate=2026-11-20&toDate=2026-11-20&fromTime=14:30&toTime=14:30"));   // the To minute is included
+        Assert.Equal(0, await LinesAsync("fromDate=2026-11-20&toDate=2026-11-20&fromTime=14:31"));
+        Assert.Equal(0, await LinesAsync("fromDate=2026-11-20&toDate=2026-11-20&toTime=14:29"));
+
+        var journal = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.AccountReports.GeneralJournal}?fromDate=2026-11-20&toDate=2026-11-20");
+        var line = journal.GetProperty("lines").GetProperty("items")[0];
+        Assert.Equal("2026-11-20 14:30", line.GetProperty("savedAt").GetString());
+        Assert.Equal("2026-10-15", line.GetProperty("entryDate").GetString());
+
+        var before = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.AccountReports.TrialBalance}?asOfDate=2026-11-20&asOfTime=14:00");
+        var after = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.AccountReports.TrialBalance}?asOfDate=2026-11-20&asOfTime=15:00");
+        Assert.Equal(0, before.GetProperty("totalDebitAmount").GetInt64());
+        Assert.Equal(5_000, after.GetProperty("totalDebitAmount").GetInt64());
+        Assert.All(after.GetProperty("rows").EnumerateArray(), row => Assert.Equal(scenario.FirstStoreId, row.GetProperty("storeId").GetGuid()));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync(
+            $"{ReportsUrl}/{ApiRoutes.AccountReports.GeneralJournal}?fromDate=2026-11-20&toDate=2026-11-20&fromTime=15:00&toTime=14:00")).StatusCode);
     }
 
     [Fact]

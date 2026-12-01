@@ -1,4 +1,5 @@
 using EFootwear.BLL.Abstractions;
+using EFootwear.BLL.Common;
 using EFootwear.BLL.Inventory.Abstractions;
 using EFootwear.BLL.Inventory.Contracts;
 using EFootwear.Domain.Common;
@@ -9,11 +10,12 @@ namespace EFootwear.BLL.Inventory.Services;
 /// <summary>The inventory reports (docx 8.20, 8.21, 8.31) and Stock Reconciliation. Read-only; each answer is capped so a report can never grow without limit.</summary>
 public sealed class InventoryReportService(IInventoryReadRepository readRepository, ICurrentUser currentUser)
 {
-    public async Task<StockAdjustmentReportResponse> GetAdjustmentReportAsync(StockAdjustmentSearchFilter filter, CancellationToken cancellationToken)
+    public async Task<StockAdjustmentReportResponse> GetAdjustmentReportAsync(
+        StockAdjustmentSearchFilter filter, TimeOnly? fromTime, TimeOnly? toTime, CancellationToken cancellationToken)
     {
         if (filter.StoreId is not null) InventoryRequestValidator.EnsureStoreAccess(currentUser, filter.StoreId.Value);
         InventoryRequestValidator.EnsureDateRange(filter.FromDate, filter.ToDate);
-        return await readRepository.BuildAdjustmentReportAsync(filter, cancellationToken);
+        return await readRepository.BuildAdjustmentReportAsync(filter, SavedTimeRange.Create(filter.FromDate, fromTime, filter.ToDate, toTime), cancellationToken);
     }
 
     public async Task<StockTransferReportResponse> GetTransferReportAsync(StockTransferReportFilter filter, CancellationToken cancellationToken)
@@ -28,14 +30,16 @@ public sealed class InventoryReportService(IInventoryReadRepository readReposito
             InventoryRequestValidator.EnsureStoreAccess(currentUser, filter.StoreId.Value);
         }
         InventoryRequestValidator.EnsureDateRange(filter.FromDate, filter.ToDate);
-        return await readRepository.BuildTransferReportAsync(filter, cancellationToken);
+        return await readRepository.BuildTransferReportAsync(
+            filter, SavedTimeRange.Create(filter.FromDate, filter.FromTime, filter.ToDate, filter.ToTime), cancellationToken);
     }
 
-    public async Task<ProductClaimReportResponse> GetClaimReportAsync(ProductClaimSearchFilter filter, CancellationToken cancellationToken)
+    public async Task<ProductClaimReportResponse> GetClaimReportAsync(
+        ProductClaimSearchFilter filter, TimeOnly? fromTime, TimeOnly? toTime, CancellationToken cancellationToken)
     {
         if (filter.StoreId is not null) InventoryRequestValidator.EnsureStoreAccess(currentUser, filter.StoreId.Value);
         InventoryRequestValidator.EnsureDateRange(filter.FromDate, filter.ToDate);
-        return await readRepository.BuildClaimReportAsync(filter, cancellationToken);
+        return await readRepository.BuildClaimReportAsync(filter, SavedTimeRange.Create(filter.FromDate, fromTime, filter.ToDate, toTime), cancellationToken);
     }
 
     /// <summary>Stock Reconciliation: balance against ledger. It only reports; a mismatch is investigated, never corrected here.</summary>

@@ -18,4 +18,5 @@ public sealed record GeneralJournalRowResponse(
     long? VoucherNumber,
     string? Description,
     long DebitAmount,
-    long CreditAmount);
+    long CreditAmount,
+    string SavedAt);

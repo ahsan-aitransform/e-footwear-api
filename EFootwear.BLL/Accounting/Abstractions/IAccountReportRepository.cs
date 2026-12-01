@@ -11,22 +11,22 @@ namespace EFootwear.BLL.Accounting.Abstractions;
 public interface IAccountReportRepository
 {
     Task<IReadOnlyList<AccountLookupItemResponse>> SearchAccountsAsync(
-        string? searchText, string? mainTypeCode, string? groupCode, int limit, CancellationToken cancellationToken);
+        string? searchText, string? mainTypeCode, string? groupCode, Guid? storeId, int limit, CancellationToken cancellationToken);
 
     Task<AccountLookupItemResponse?> FindAccountAsync(Guid? accountId, string? accountCode, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<AccountBalanceTypeOptionResponse>> ListBalanceTypeOptionsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<AccountBalanceTypeOptionResponse>> ListBalanceTypeOptionsAsync(Guid? storeId, CancellationToken cancellationToken);
 
     Task<AccountLedgerResponse> GetLedgerAsync(
-        AccountLookupItemResponse account, DateOnly fromDate, DateOnly toDate, Guid? storeId, bool includeDescriptions,
+        AccountLookupItemResponse account, DateOnly fromDate, DateOnly toDate, SavedTimeRange savedRange, Guid? storeId, bool includeDescriptions,
         PageRequest pageRequest, CancellationToken cancellationToken);
 
     Task<AccountBalanceReportResponse> GetAccountBalancesAsync(
-        DateOnly asOfDate, Guid? storeId, string accountTypeFilter, string amountTypeFilter, CancellationToken cancellationToken);
+        DateOnly asOfDate, SavedTimeRange savedRange, Guid? storeId, string accountTypeFilter, string amountTypeFilter, CancellationToken cancellationToken);
 
     Task<TrialBalanceResponse> GetTrialBalanceAsync(
-        DateOnly asOfDate, Guid? storeId, bool includeZeroBalances, CancellationToken cancellationToken);
+        DateOnly asOfDate, SavedTimeRange savedRange, Guid? storeId, bool includeZeroBalances, CancellationToken cancellationToken);
 
     Task<GeneralJournalResponse> GetGeneralJournalAsync(
-        DateOnly fromDate, DateOnly toDate, Guid? storeId, string? typeCode, PageRequest pageRequest, CancellationToken cancellationToken);
+        DateOnly fromDate, DateOnly toDate, SavedTimeRange savedRange, Guid? storeId, string? typeCode, PageRequest pageRequest, CancellationToken cancellationToken);
 }

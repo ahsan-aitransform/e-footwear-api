@@ -10,7 +10,7 @@ namespace EFootwear.BLL.Staff.Abstractions;
 public interface IStaffMemberRepository
 {
     Task<PagedResult<StaffMemberListItemResponse>> SearchAsync(StaffMemberSearchRequest filter, PageRequest pageRequest, CancellationToken cancellationToken);
-    Task<IReadOnlyList<StaffMemberLookupItemResponse>> LookupAsync(string? searchText, int maximumItemCount, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StaffMemberLookupItemResponse>> LookupAsync(string? searchText, Guid? storeId, int maximumItemCount, CancellationToken cancellationToken);
     Task<StaffMemberDetailResponse?> FindDetailAsync(Guid staffId, CancellationToken cancellationToken);
 
     /// <summary>Inserts the staff member with the first store history row and saves, so later steps in the same transaction can refer to the id.</summary>

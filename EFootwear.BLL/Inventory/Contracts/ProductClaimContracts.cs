@@ -37,7 +37,8 @@ public sealed record ProductClaimResponse(
     DateTimeOffset RequestedAt,
     string? DecidedByName,
     DateTimeOffset? DecidedAt,
-    string? RejectReason);
+    string? RejectReason,
+    string SavedAt);
 
 public sealed record ProductClaimSearchFilter(Guid? StoreId, DateOnly? FromDate, DateOnly? ToDate, string? StatusCode);
 

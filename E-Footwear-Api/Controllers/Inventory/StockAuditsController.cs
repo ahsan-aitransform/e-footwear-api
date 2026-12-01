@@ -36,8 +36,9 @@ public sealed class StockAuditsController(StockAuditService stockAuditService) :
     [HttpGet(ApiRoutes.Inventory.StockAuditReport)]
     [RequirePermission(PermissionCodes.Reports.StockAuditReport.View)]
     public async Task<ActionResult<PagedResult<StockAuditListItemResponse>>> SearchForReport(
-        [FromQuery] StockAuditSearchFilter filter, [FromQuery] PageQuery pageQuery, CancellationToken cancellationToken) =>
-        Ok(await stockAuditService.SearchAsync(filter, pageQuery.ToPageRequest(), cancellationToken));
+        [FromQuery] StockAuditSearchFilter filter, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime, [FromQuery] PageQuery pageQuery,
+        CancellationToken cancellationToken) =>
+        Ok(await stockAuditService.SearchForReportAsync(filter, fromTime, toTime, pageQuery.ToPageRequest(), cancellationToken));
 
     [HttpPost(ApiRoutes.Inventory.StockAudits)]
     [RequirePermission(PermissionCodes.Invoice.StockAudit.Add)]

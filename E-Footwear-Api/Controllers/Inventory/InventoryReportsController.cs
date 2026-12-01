@@ -16,8 +16,9 @@ public sealed class InventoryReportsController(InventoryReportService inventoryR
 {
     [HttpGet(ApiRoutes.Inventory.StockAdjustmentReport)]
     [RequirePermission(PermissionCodes.Reports.StockAdjustmentReport.View)]
-    public async Task<ActionResult<StockAdjustmentReportResponse>> GetAdjustmentReport([FromQuery] StockAdjustmentSearchFilter filter, CancellationToken cancellationToken) =>
-        Ok(await inventoryReportService.GetAdjustmentReportAsync(filter, cancellationToken));
+    public async Task<ActionResult<StockAdjustmentReportResponse>> GetAdjustmentReport(
+        [FromQuery] StockAdjustmentSearchFilter filter, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime, CancellationToken cancellationToken) =>
+        Ok(await inventoryReportService.GetAdjustmentReportAsync(filter, fromTime, toTime, cancellationToken));
 
     [HttpGet(ApiRoutes.Inventory.StockTransferReport)]
     [RequirePermission(PermissionCodes.Reports.StockTransferReport.View)]

@@ -64,6 +64,7 @@ public sealed record StockAuditListItemResponse(
     string StatusCode,
     string? Note,
     int ScannedPieceCount,
-    int ScannedItemCount);
+    int ScannedItemCount,
+    string SavedAt);
 
 public sealed record StockAuditSearchFilter(Guid? StoreId, DateOnly? FromDate, DateOnly? ToDate, string? StatusCode);

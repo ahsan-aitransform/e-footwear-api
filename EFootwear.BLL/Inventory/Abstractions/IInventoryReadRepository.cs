@@ -23,12 +23,13 @@ public interface IInventoryReadRepository
 
     // audits
     Task<StockAuditResponse?> FindAuditAsync(Guid auditId, bool includeUnscannedItems, CancellationToken cancellationToken);
-    Task<PagedResult<StockAuditListItemResponse>> SearchAuditsAsync(StockAuditSearchFilter filter, PageRequest pageRequest, CancellationToken cancellationToken);
+    Task<PagedResult<StockAuditListItemResponse>> SearchAuditsAsync(
+        StockAuditSearchFilter filter, PageRequest pageRequest, CancellationToken cancellationToken, SavedTimeRange? savedRange = null);
 
     // claims
     Task<ProductClaimResponse?> FindClaimAsync(Guid claimId, CancellationToken cancellationToken);
     Task<PagedResult<ProductClaimResponse>> SearchClaimsAsync(ProductClaimSearchFilter filter, PageRequest pageRequest, CancellationToken cancellationToken);
-    Task<ProductClaimReportResponse> BuildClaimReportAsync(ProductClaimSearchFilter filter, CancellationToken cancellationToken);
+    Task<ProductClaimReportResponse> BuildClaimReportAsync(ProductClaimSearchFilter filter, SavedTimeRange savedRange, CancellationToken cancellationToken);
 
     // transfers
     Task<StockTransferResponse?> FindTransferAsync(Guid transferId, CancellationToken cancellationToken);
@@ -37,8 +38,8 @@ public interface IInventoryReadRepository
     Task<PagedResult<TransferLossCaseResponse>> SearchLossCasesAsync(string? statusCode, PageRequest pageRequest, CancellationToken cancellationToken);
 
     // reports
-    Task<StockAdjustmentReportResponse> BuildAdjustmentReportAsync(StockAdjustmentSearchFilter filter, CancellationToken cancellationToken);
-    Task<StockTransferReportResponse> BuildTransferReportAsync(StockTransferReportFilter filter, CancellationToken cancellationToken);
+    Task<StockAdjustmentReportResponse> BuildAdjustmentReportAsync(StockAdjustmentSearchFilter filter, SavedTimeRange savedRange, CancellationToken cancellationToken);
+    Task<StockTransferReportResponse> BuildTransferReportAsync(StockTransferReportFilter filter, SavedTimeRange savedRange, CancellationToken cancellationToken);
 
     // reconciliation
     Task<StockReconciliationResponse> ReconcileAsync(Guid? storeId, CancellationToken cancellationToken);

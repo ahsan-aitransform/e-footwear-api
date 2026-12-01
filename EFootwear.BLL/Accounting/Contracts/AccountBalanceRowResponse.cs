@@ -13,4 +13,6 @@ public sealed record AccountBalanceRowResponse(
     string Title,
     string TypeTitle,
     long DebitAmount,
-    long CreditAmount);
+    long CreditAmount,
+    Guid StoreId,
+    string StoreName);

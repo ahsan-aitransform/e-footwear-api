@@ -26,8 +26,9 @@ public sealed class StaffMembersController(StaffMemberService staffMemberService
         Ok(await staffMemberService.SearchAsync(filter, pageRequest, cancellationToken));
 
     [HttpGet(ApiRoutes.StaffMembers.Lookup)]
-    public async Task<ActionResult<IReadOnlyList<StaffMemberLookupItemResponse>>> Lookup([FromQuery] string? searchText, CancellationToken cancellationToken) =>
-        Ok(await staffMemberService.LookupAsync(searchText, cancellationToken));
+    public async Task<ActionResult<IReadOnlyList<StaffMemberLookupItemResponse>>> Lookup(
+        [FromQuery] string? searchText, [FromQuery] Guid? storeId, CancellationToken cancellationToken) =>
+        Ok(await staffMemberService.LookupAsync(searchText, storeId, cancellationToken));
 
     [HttpGet(ApiRoutes.StaffMembers.StaffById)]
     [RequirePermission(PermissionCodes.HumanResources.NewStaff.View)]

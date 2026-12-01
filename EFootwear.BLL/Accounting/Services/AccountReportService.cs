@@ -15,54 +15,63 @@ namespace EFootwear.BLL.Accounting.Services;
 public sealed class AccountReportService(IAccountReportRepository accountReportRepository, ICurrentUser currentUser)
 {
     public Task<IReadOnlyList<AccountLookupItemResponse>> SearchAccountsAsync(
-        string? searchText, string? mainTypeCode, string? groupCode, CancellationToken cancellationToken)
+        string? searchText, string? mainTypeCode, string? groupCode, Guid? storeId, CancellationToken cancellationToken)
     {
         if (mainTypeCode is not null && AccountMainTypes.FindByCode(mainTypeCode) is null)
             throw new DomainException(ErrorKind.Validation, "That account type does not exist.");
+        EnsureStoreScope(storeId);
         var cleanedSearchText = string.IsNullOrWhiteSpace(searchText) ? null : searchText.Trim();
         var limit = cleanedSearchText is null ? AccountReportRules.AccountListLimit : AccountReportRules.LookupResultLimit;
-        return accountReportRepository.SearchAccountsAsync(cleanedSearchText, mainTypeCode, groupCode, limit, cancellationToken);
+        return accountReportRepository.SearchAccountsAsync(cleanedSearchText, mainTypeCode, groupCode, storeId, limit, cancellationToken);
     }
 
-    public Task<IReadOnlyList<AccountBalanceTypeOptionResponse>> ListBalanceTypeOptionsAsync(CancellationToken cancellationToken) =>
-        accountReportRepository.ListBalanceTypeOptionsAsync(cancellationToken);
+    public Task<IReadOnlyList<AccountBalanceTypeOptionResponse>> ListBalanceTypeOptionsAsync(Guid? storeId, CancellationToken cancellationToken)
+    {
+        EnsureStoreScope(storeId);
+        return accountReportRepository.ListBalanceTypeOptionsAsync(storeId, cancellationToken);
+    }
 
     public async Task<AccountLedgerResponse> GetLedgerAsync(
-        Guid? accountId, string? accountCode, DateOnly fromDate, DateOnly toDate, Guid? storeId, bool includeDescriptions,
-        PageRequest pageRequest, CancellationToken cancellationToken)
+        Guid? accountId, string? accountCode, DateOnly fromDate, DateOnly toDate, TimeOnly? fromTime, TimeOnly? toTime, Guid? storeId,
+        bool includeDescriptions, PageRequest pageRequest, CancellationToken cancellationToken)
     {
         if (accountId is null && string.IsNullOrWhiteSpace(accountCode))
             throw new DomainException(ErrorKind.Validation, "Choose an account or type its account number.");
         EnsureDateRangeIsValid(fromDate, toDate);
+        var savedRange = SavedTimeRange.Create(fromDate, fromTime, toDate, toTime);
         EnsureStoreScope(storeId);
 
         var account = await accountReportRepository.FindAccountAsync(accountId, accountCode?.Trim(), cancellationToken)
                       ?? throw new DomainException(ErrorKind.NotFound, "The account was not found.");
-        return await accountReportRepository.GetLedgerAsync(account, fromDate, toDate, storeId, includeDescriptions, pageRequest.Normalized(), cancellationToken);
+        return await accountReportRepository.GetLedgerAsync(
+            account, fromDate, toDate, savedRange, storeId, includeDescriptions, pageRequest.Normalized(), cancellationToken);
     }
 
     public Task<AccountBalanceReportResponse> GetAccountBalancesAsync(
-        DateOnly asOfDate, Guid? storeId, string accountTypeFilter, string? amountTypeFilter, CancellationToken cancellationToken)
+        DateOnly asOfDate, TimeOnly? asOfTime, Guid? storeId, string accountTypeFilter, string? amountTypeFilter, CancellationToken cancellationToken)
     {
         EnsureStoreScope(storeId);
         AccountReportRules.EnsureAccountTypeFilterIsValid(accountTypeFilter);
         var amountType = string.IsNullOrWhiteSpace(amountTypeFilter) ? BalanceSideCodes.All : amountTypeFilter;
         if (!BalanceSideCodes.IsValidFilter(amountType))
             throw new DomainException(ErrorKind.Validation, "The amount type must be Debit, Credit or All.");
-        return accountReportRepository.GetAccountBalancesAsync(asOfDate, storeId, accountTypeFilter, amountType, cancellationToken);
+        return accountReportRepository.GetAccountBalancesAsync(
+            asOfDate, SavedTimeRange.UpTo(asOfDate, asOfTime), storeId, accountTypeFilter, amountType, cancellationToken);
     }
 
     public Task<TrialBalanceResponse> GetTrialBalanceAsync(
-        DateOnly asOfDate, Guid? storeId, bool includeZeroBalances, CancellationToken cancellationToken)
+        DateOnly asOfDate, TimeOnly? asOfTime, Guid? storeId, bool includeZeroBalances, CancellationToken cancellationToken)
     {
         EnsureStoreScope(storeId);
-        return accountReportRepository.GetTrialBalanceAsync(asOfDate, storeId, includeZeroBalances, cancellationToken);
+        return accountReportRepository.GetTrialBalanceAsync(asOfDate, SavedTimeRange.UpTo(asOfDate, asOfTime), storeId, includeZeroBalances, cancellationToken);
     }
 
     public Task<GeneralJournalResponse> GetGeneralJournalAsync(
-        DateOnly fromDate, DateOnly toDate, Guid? storeId, string? typeCode, PageRequest pageRequest, CancellationToken cancellationToken)
+        DateOnly fromDate, DateOnly toDate, TimeOnly? fromTime, TimeOnly? toTime, Guid? storeId, string? typeCode,
+        PageRequest pageRequest, CancellationToken cancellationToken)
     {
         EnsureDateRangeIsValid(fromDate, toDate);
+        var savedRange = SavedTimeRange.Create(fromDate, fromTime, toDate, toTime);
         EnsureStoreScope(storeId);
         string? cleanedTypeCode = null;
         if (!string.IsNullOrWhiteSpace(typeCode))
@@ -71,7 +80,8 @@ public sealed class AccountReportService(IAccountReportRepository accountReportR
             if (cleanedTypeCode.Length > AccountReportRules.TypeCodeMaximumLength || !cleanedTypeCode.All(character => char.IsAsciiLetterUpper(character) || character == '_'))
                 throw new DomainException(ErrorKind.Validation, "That entry type is not valid.");
         }
-        return accountReportRepository.GetGeneralJournalAsync(fromDate, toDate, storeId, cleanedTypeCode, pageRequest.Normalized(), cancellationToken);
+        return accountReportRepository.GetGeneralJournalAsync(
+            fromDate, toDate, savedRange, storeId, cleanedTypeCode, pageRequest.Normalized(), cancellationToken);
     }
 
     private static void EnsureDateRangeIsValid(DateOnly fromDate, DateOnly toDate)

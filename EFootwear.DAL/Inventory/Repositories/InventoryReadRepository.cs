@@ -309,8 +309,11 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             isDraft && header.LatestEventType == "SENT_BACK" ? header.LatestEventNote : null);
     }
 
-    public async Task<PagedResult<StockAuditListItemResponse>> SearchAuditsAsync(StockAuditSearchFilter filter, PageRequest pageRequest, CancellationToken cancellationToken)
+    public async Task<PagedResult<StockAuditListItemResponse>> SearchAuditsAsync(
+        StockAuditSearchFilter filter, PageRequest pageRequest, CancellationToken cancellationToken, SavedTimeRange? savedRange = null)
     {
+        var savedFrom = savedRange?.From;
+        var savedBefore = savedRange?.Before;
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
         var auditType = InventoryDocumentTypeCodes.Audit;
@@ -318,18 +321,23 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
         var totalCount = await databaseContext.Database.SqlQuery<long>($"""
             select count(*) as "Value"
               from inv.documents d
+              join platform.companies co on co.id = d.company_id
              where d.company_id = {companyId} and d.doc_type = {auditType} and not d.is_deleted
                and (cast({filter.StoreId} as uuid) is null or d.store_id = cast({filter.StoreId} as uuid))
                and (cast({filter.FromDate} as date) is null or d.doc_date >= cast({filter.FromDate} as date))
                and (cast({filter.ToDate} as date) is null or d.doc_date <= cast({filter.ToDate} as date))
                and (cast({filter.StatusCode} as text) is null or d.status = cast({filter.StatusCode} as text))
+               and (cast({savedFrom} as timestamp) is null or timezone(co.timezone, d.created_at) >= cast({savedFrom} as timestamp))
+               and (cast({savedBefore} as timestamp) is null or timezone(co.timezone, d.created_at) < cast({savedBefore} as timestamp))
             """).SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<StockAuditListItemResponse>.Empty(pageRequest);
 
         var rows = databaseContext.Database.SqlQuery<AuditListRow>($"""
             select d.id as "Id", d.store_id as "StoreId", s.name as "StoreName", d.doc_no as "DocumentNumber", d.doc_date as "DocumentDate", d.status as "StatusCode",
-                   d.reason as "Note", cast(coalesce(t.piece_count, 0) as integer) as "ScannedPieceCount", cast(coalesce(t.item_count, 0) as integer) as "ScannedItemCount"
+                   d.reason as "Note", cast(coalesce(t.piece_count, 0) as integer) as "ScannedPieceCount", cast(coalesce(t.item_count, 0) as integer) as "ScannedItemCount",
+                   to_char(timezone(co.timezone, d.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt"
               from inv.documents d
+              join platform.companies co on co.id = d.company_id
               join core.stores s on s.company_id = d.company_id and s.id = d.store_id
               left join lateral (select sum(x.quantity) as piece_count, count(distinct x.variant_id) as item_count
                                    from inv.stock_audit_scans x where x.company_id = d.company_id and x.document_id = d.id) t on true
@@ -338,11 +346,13 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
                and (cast({filter.FromDate} as date) is null or d.doc_date >= cast({filter.FromDate} as date))
                and (cast({filter.ToDate} as date) is null or d.doc_date <= cast({filter.ToDate} as date))
                and (cast({filter.StatusCode} as text) is null or d.status = cast({filter.StatusCode} as text))
+               and (cast({savedFrom} as timestamp) is null or timezone(co.timezone, d.created_at) >= cast({savedFrom} as timestamp))
+               and (cast({savedBefore} as timestamp) is null or timezone(co.timezone, d.created_at) < cast({savedBefore} as timestamp))
             """);
         return await rows.ToCursorPageAsync(
             new CursorOrder<AuditListRow>().Descending(row => row.DocumentDate).Descending(row => row.DocumentNumber).Ascending(row => row.Id),
             pageRequest, totalCount, row => new StockAuditListItemResponse(row.Id, row.StoreId, row.StoreName, row.DocumentNumber, row.DocumentDate, row.StatusCode, row.Note,
-            row.ScannedPieceCount, row.ScannedItemCount), cancellationToken);
+            row.ScannedPieceCount, row.ScannedItemCount, row.SavedAt), cancellationToken);
     }
 
     // ------------------------------------------------------------------ claims
@@ -352,8 +362,9 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
                va.barcode as "Barcode", pr.name as "ProductName", va.size_code as "SizeCode", br.name as "BrandName", ge.name as "GenderName", se.name as "SeasonName",
                c.qty as "Quantity", cast(vp.purchase_price as bigint) as "PurchasePriceAmount", c.reason as "ReasonCode", c.note as "Note", c.status as "StatusCode",
                requester.full_name as "RequestedByName", c.requested_at as "RequestedAt", decider.full_name as "DecidedByName", c.decided_at as "DecidedAt",
-               c.reject_reason as "RejectReason"
+               c.reject_reason as "RejectReason", to_char(timezone(co.timezone, c.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt"
           from inv.claims c
+          join platform.companies co on co.id = c.company_id
           join core.stores s on s.company_id = c.company_id and s.id = c.store_id
           join catalog.variants va on va.company_id = c.company_id and va.id = c.variant_id
           join catalog.products pr on pr.company_id = va.company_id and pr.id = va.product_id
@@ -367,7 +378,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
 
     private static ProductClaimResponse ToClaim(ClaimRow row) => new(row.Id, row.StoreId, row.StoreName, row.ClaimNumber, row.ClaimDate, row.VariantId, row.Barcode,
         row.ProductName, row.SizeCode, row.BrandName, row.GenderName, row.SeasonName, row.Quantity, row.PurchasePriceAmount, row.ReasonCode, row.Note, row.StatusCode,
-        row.RequestedByName, row.RequestedAt, row.DecidedByName, row.DecidedAt, row.RejectReason);
+        row.RequestedByName, row.RequestedAt, row.DecidedByName, row.DecidedAt, row.RejectReason, row.SavedAt);
 
     public async Task<ProductClaimResponse?> FindClaimAsync(Guid claimId, CancellationToken cancellationToken)
     {
@@ -402,11 +413,17 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             pageRequest, totalCount, ToClaim, cancellationToken);
     }
 
-    public async Task<ProductClaimReportResponse> BuildClaimReportAsync(ProductClaimSearchFilter filter, CancellationToken cancellationToken)
+    // The report covers the claims saved in the asked time; the claim lists above filter on the claim date.
+    public async Task<ProductClaimReportResponse> BuildClaimReportAsync(ProductClaimSearchFilter filter, SavedTimeRange savedRange, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var rows = await databaseContext.Database.SqlQueryRaw<ClaimRow>(
-            ClaimSelectSql + ClaimFilterSql + " order by c.claim_date, c.claim_no, c.id limit " + InventoryRules.MaximumFileRows, ClaimFilterParameters(filter))
+            ClaimSelectSql + ClaimFilterSql + """
+                 and (cast({5} as timestamp) is null or timezone(co.timezone, c.created_at) >= cast({5} as timestamp))
+                 and (cast({6} as timestamp) is null or timezone(co.timezone, c.created_at) < cast({6} as timestamp))
+               order by c.created_at, c.claim_no, c.id limit
+               """ + " " + InventoryRules.MaximumFileRows,
+            [.. ClaimFilterParameters(filter with { FromDate = null, ToDate = null }), (object?)savedRange.From ?? DBNull.Value, (object?)savedRange.Before ?? DBNull.Value])
             .ToListAsync(cancellationToken);
         var claims = rows.Select(ToClaim).ToList();
         return new ProductClaimReportResponse(claims, claims.Sum(claim => claim.Quantity),
@@ -532,7 +549,8 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
     // ------------------------------------------------------------------ reports
 
     // A voided adjustment and its reversal cancel each other out, so both are left out: the report shows the adjustments that are in force.
-    public async Task<StockAdjustmentReportResponse> BuildAdjustmentReportAsync(StockAdjustmentSearchFilter filter, CancellationToken cancellationToken)
+    public async Task<StockAdjustmentReportResponse> BuildAdjustmentReportAsync(
+        StockAdjustmentSearchFilter filter, SavedTimeRange savedRange, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
@@ -542,8 +560,10 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
         var maximumRows = InventoryRules.MaximumFileRows;
         var rows = await databaseContext.Database.SqlQuery<AdjustmentReportRow>($"""
             select s.name as "StoreName", d.doc_no as "DocumentNumber", d.doc_date as "DocumentDate", coalesce(e.kind, 'MANUAL') as "KindCode",
-                   va.barcode as "Barcode", pr.name as "ProductName", va.size_code as "SizeCode", l.qty as "Quantity", cast(round(l.unit_cost) as bigint) as "UnitCostAmount"
+                   va.barcode as "Barcode", pr.name as "ProductName", va.size_code as "SizeCode", l.qty as "Quantity", cast(round(l.unit_cost) as bigint) as "UnitCostAmount",
+                   to_char(timezone(co.timezone, d.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt"
               from inv.documents d
+              join platform.companies co on co.id = d.company_id
               join core.stores s on s.company_id = d.company_id and s.id = d.store_id
               left join inv.document_extras e on e.company_id = d.company_id and e.document_id = d.id
               join inv.document_lines l on l.company_id = d.company_id and l.document_id = d.id
@@ -552,19 +572,20 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
              where d.company_id = {companyId} and d.doc_type = {adjustmentType} and d.status = {postedStatus} and not d.is_deleted
                and coalesce(e.kind, 'MANUAL') <> {reversalKind}
                and (cast({filter.StoreId} as uuid) is null or d.store_id = cast({filter.StoreId} as uuid))
-               and (cast({filter.FromDate} as date) is null or d.doc_date >= cast({filter.FromDate} as date))
-               and (cast({filter.ToDate} as date) is null or d.doc_date <= cast({filter.ToDate} as date))
-             order by d.doc_date, d.doc_no, l.line_no
+               and (cast({savedRange.From} as timestamp) is null or timezone(co.timezone, d.created_at) >= cast({savedRange.From} as timestamp))
+               and (cast({savedRange.Before} as timestamp) is null or timezone(co.timezone, d.created_at) < cast({savedRange.Before} as timestamp))
+             order by d.created_at, d.doc_no, l.line_no
              limit {maximumRows}
             """).ToListAsync(cancellationToken);
         var reportRows = rows.Select(row => new StockAdjustmentReportRowResponse(row.StoreName, row.DocumentNumber, row.DocumentDate, row.KindCode, row.Barcode,
             row.ProductName, row.SizeCode, row.Quantity > 0 ? row.Quantity : 0, row.Quantity < 0 ? -row.Quantity : 0, row.UnitCostAmount,
-            (long)Math.Round(row.Quantity * row.UnitCostAmount, MidpointRounding.AwayFromZero))).ToList();
+            (long)Math.Round(row.Quantity * row.UnitCostAmount, MidpointRounding.AwayFromZero), row.SavedAt)).ToList();
         return new StockAdjustmentReportResponse(reportRows, reportRows.Sum(row => row.AddedQuantity), reportRows.Sum(row => row.RemovedQuantity),
             reportRows.Sum(row => row.ValueAmount));
     }
 
-    public async Task<StockTransferReportResponse> BuildTransferReportAsync(StockTransferReportFilter filter, CancellationToken cancellationToken)
+    public async Task<StockTransferReportResponse> BuildTransferReportAsync(
+        StockTransferReportFilter filter, SavedTimeRange savedRange, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var scope = filter.ScopeCode;
@@ -575,8 +596,10 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
         var rows = await databaseContext.Database.SqlQuery<TransferReportRow>($"""
             select t.id as "TransferId", t.transfer_no as "TransferNumber", fs.name as "FromStoreName", ts.name as "ToStoreName", t.status as "StatusCode",
                    t.created_at as "CreatedAt", va.barcode as "Barcode", pr.name as "ProductName", va.size_code as "SizeCode", l.qty_shipped as "QuantityShipped",
-                   l.qty_received as "QuantityReceived", l.qty_missing as "QuantityMissing", cast(round(l.unit_cost) as bigint) as "UnitCostAmount"
+                   l.qty_received as "QuantityReceived", l.qty_missing as "QuantityMissing", cast(round(l.unit_cost) as bigint) as "UnitCostAmount",
+                   to_char(timezone(co.timezone, t.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt"
               from inv.transfers t
+              join platform.companies co on co.id = t.company_id
               join core.stores fs on fs.company_id = t.company_id and fs.id = t.from_store_id
               join core.stores ts on ts.company_id = t.company_id and ts.id = t.to_store_id
               join inv.transfer_lines l on l.company_id = t.company_id and l.transfer_id = t.id
@@ -585,14 +608,14 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
              where t.company_id = {companyId} and not t.is_deleted and t.status <> 'CANCELLED'
                and (cast({transferNumber} as bigint) is null or t.transfer_no = cast({transferNumber} as bigint))
                and (cast({storeId} as uuid) is null or t.from_store_id = cast({storeId} as uuid) or t.to_store_id = cast({storeId} as uuid))
-               and (cast({filter.FromDate} as date) is null or t.created_at::date >= cast({filter.FromDate} as date))
-               and (cast({filter.ToDate} as date) is null or t.created_at::date <= cast({filter.ToDate} as date))
+               and (cast({savedRange.From} as timestamp) is null or timezone(co.timezone, t.created_at) >= cast({savedRange.From} as timestamp))
+               and (cast({savedRange.Before} as timestamp) is null or timezone(co.timezone, t.created_at) < cast({savedRange.Before} as timestamp))
              order by t.created_at, t.transfer_no, pr.name, va.size_code, l.id
              limit {maximumRows}
             """).ToListAsync(cancellationToken);
         var reportRows = rows.Select(row => new StockTransferReportRowResponse(row.TransferId, row.TransferNumber, row.FromStoreName, row.ToStoreName, row.StatusCode,
             row.CreatedAt, row.Barcode, row.ProductName, row.SizeCode, row.QuantityShipped, row.QuantityReceived, row.QuantityMissing,
-            (long)Math.Round(row.QuantityShipped * row.UnitCostAmount, MidpointRounding.AwayFromZero))).ToList();
+            (long)Math.Round(row.QuantityShipped * row.UnitCostAmount, MidpointRounding.AwayFromZero), row.SavedAt)).ToList();
         return new StockTransferReportResponse(reportRows, reportRows.Sum(row => row.QuantityShipped), reportRows.Sum(row => row.QuantityReceived),
             reportRows.Sum(row => row.QuantityMissing), reportRows.Sum(row => row.ValueAmount));
     }

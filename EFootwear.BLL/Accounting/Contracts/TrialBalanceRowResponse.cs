@@ -1,8 +1,8 @@
 namespace EFootwear.BLL.Accounting.Contracts;
 
 /// <summary>
-/// An account head with the totals of its accounts. <c>TotalDebitAmount</c> and <c>TotalCreditAmount</c> are the sums of all journal lines up to the date;
-/// <c>BalanceDebitAmount</c> / <c>BalanceCreditAmount</c> show the net balance on its side.
+/// An account head in one store with the totals of its accounts. <c>TotalDebitAmount</c> and <c>TotalCreditAmount</c> are the sums of the journal lines
+/// saved up to the chosen moment; <c>BalanceDebitAmount</c> / <c>BalanceCreditAmount</c> show the net balance on its side.
 /// </summary>
 public sealed record TrialBalanceRowResponse(
     string GroupCode,
@@ -11,4 +11,6 @@ public sealed record TrialBalanceRowResponse(
     long TotalDebitAmount,
     long TotalCreditAmount,
     long BalanceDebitAmount,
-    long BalanceCreditAmount);
+    long BalanceCreditAmount,
+    Guid StoreId,
+    string StoreName);

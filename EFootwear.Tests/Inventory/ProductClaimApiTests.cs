@@ -148,6 +148,7 @@ public class ProductClaimApiTests(ApiTestEnvironment environment)
         await CreateClaimAsync(scenario.OwnerClient, scenario.FirstStoreId, item.VariantId, 2);
         await CreateClaimAsync(scenario.OwnerClient, scenario.FirstStoreId, item.VariantId, 3);
 
+        await environment.SaveRecordsOnTheirOwnDatesAsync(scenario.CompanyId);
         var report = await GetJsonAsync(scenario.OwnerClient, $"{ReportUrl("reports/product-claims")}?storeId={scenario.FirstStoreId}&fromDate={TestDate}&toDate={TestDate}");
         Assert.Equal(2, report.GetProperty("rows").GetArrayLength());
         Assert.Equal(5, report.GetProperty("totalQuantity").GetDecimal());
