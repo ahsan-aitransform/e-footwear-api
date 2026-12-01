@@ -88,6 +88,11 @@ public class SalePostingApiTests(ApiTestEnvironment environment)
         Assert.Equal("Gents Sandal", line.GetProperty("productName").GetString());
         Assert.Equal(2, line.GetProperty("quantity").GetDecimal());
         Assert.Equal(2_000, line.GetProperty("netAmount").GetInt64());
+
+        // View Customers asks through its own address and gets the same history.
+        var fromCustomers = await OwnerCompanyScenario.ReadJsonAsync(
+            await scenario.OwnerClient.GetAsync($"{ContactTestHelpers.CustomersUrl}/{customerId}/purchases?pageNumber=1&pageSize=10"));
+        Assert.Equal(history.GetRawText(), fromCustomers.GetRawText());
     }
 
     private static async Task<int> CustomerCountAsync(HttpClient client, string searchText) =>

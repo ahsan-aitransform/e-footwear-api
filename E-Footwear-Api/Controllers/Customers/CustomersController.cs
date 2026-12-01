@@ -1,8 +1,11 @@
 using E_Footwear_Api.Authorization;
+using E_Footwear_Api.Binding;
 using E_Footwear_Api.Routing;
 using EFootwear.BLL.Common;
 using EFootwear.BLL.Customers.Contracts;
 using EFootwear.BLL.Customers.Services;
+using EFootwear.BLL.Sales.Contracts;
+using EFootwear.BLL.Sales.Services;
 using EFootwear.Domain.Security.Permissions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -16,7 +19,7 @@ namespace E_Footwear_Api.Controllers.Customers;
 [ApiController]
 [Authorize(Policy = AuthorizationPolicies.CompanyUserOnly)]
 [Route(ApiRoutes.Customers.Root)]
-public sealed class CustomersController(CustomerService customerService) : ControllerBase
+public sealed class CustomersController(CustomerService customerService, SaleEntryService saleEntryService) : ControllerBase
 {
     [HttpGet]
     [RequirePermission(PermissionCodes.Customers.ViewCustomers.View)]
@@ -32,6 +35,14 @@ public sealed class CustomersController(CustomerService customerService) : Contr
     [RequirePermission(PermissionCodes.Customers.NewCustomer.View)]
     public async Task<ActionResult<CustomerDetailResponse>> Get(Guid customerId, CancellationToken cancellationToken) =>
         Ok(await customerService.GetAsync(customerId, cancellationToken));
+
+    /// <summary>The History button of View Customers. It shows invoices, so it also needs the right to view them.</summary>
+    [HttpGet(ApiRoutes.Customers.CustomerPurchases)]
+    [RequirePermission(PermissionCodes.Customers.ViewCustomers.View)]
+    [RequirePermission(PermissionCodes.Invoice.ViewInvoices.View)]
+    public async Task<ActionResult<PagedResult<SaleCustomerPurchaseResponse>>> ListPurchases(
+        Guid customerId, [FromQuery] PageQuery pageQuery, CancellationToken cancellationToken) =>
+        Ok(await saleEntryService.ListCustomerPurchasesAsync(customerId, pageQuery.ToPageRequest(), cancellationToken));
 
     [HttpPost]
     [RequirePermission(PermissionCodes.Customers.NewCustomer.Add)]

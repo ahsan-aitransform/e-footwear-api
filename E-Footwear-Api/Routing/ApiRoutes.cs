@@ -206,6 +206,7 @@ public static class ApiRoutes
         public const string Root = VersionPrefix + "/customers";
         public const string Lookup = "lookup";
         public const string CustomerById = "{customerId:guid}";
+        public const string CustomerPurchases = CustomerById + "/purchases";
     }
 
     /// <summary>Vendors: New Vendor, View Vendors and the vendor account detail.</summary>
