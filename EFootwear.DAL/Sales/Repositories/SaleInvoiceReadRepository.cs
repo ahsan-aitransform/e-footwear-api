@@ -625,7 +625,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         public string Code { get; set; } = "";
         public string Title { get; set; } = "";
         public string KindCode { get; set; } = "";
-        public Guid StoreId { get; set; }
+        public Guid? StoreId { get; set; }
     }
 
     private sealed class PosTerminalRow

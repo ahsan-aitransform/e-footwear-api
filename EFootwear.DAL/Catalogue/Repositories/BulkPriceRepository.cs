@@ -18,7 +18,7 @@ namespace EFootwear.DAL.Catalogue.Repositories;
 /// </summary>
 public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IBulkPriceRepository
 {
-    private const string HeadOfficeStoreId = "'00000000-0000-0000-0000-000000000000'::uuid";
+    private const string CompanyListStoreId = "cast(null as uuid)";
     public Task<PagedResult<PriceChangeRowResponse>> PreviewOldToNewAsync(OldToNewPriceChangeRequest request, PageRequest pageRequest, CancellationToken cancellationToken) =>
         PreviewAsync(request.StoreId, request.DepartmentId, One(request.CategoryId), One(request.BrandId), request.PriceType, pageRequest,
             (parameters, current) => $"{current} = {parameters.Add(request.OldPrice)}", (parameters, _) => parameters.Add(request.NewPrice),
@@ -96,7 +96,7 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
                 select distinct on (c.variant_id) c.variant_id, c.has_override, c.current_price, e.old_price, e.new_price
                 from candidates c
                 left join catalog.price_events e on e.company_id = {companyId} and e.variant_id = c.variant_id and e.price_type = 'SALE'
-                     and e.store_id = case when c.has_override then {storeId} else '00000000-0000-0000-0000-000000000000'::uuid end
+                     and e.store_id is not distinct from (case when c.has_override then {storeId} else cast(null as uuid) end)
                 order by c.variant_id, e.changed_at desc nulls last, e.id desc nulls last
             ), restorable as (
                 select * from latest where old_price is not null and new_price = current_price and old_price <> current_price
@@ -110,7 +110,7 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
                 returning so.variant_id
             )
             insert into catalog.price_events (company_id, id, variant_id, store_id, price_type, old_price, new_price, batch_id, reason, changed_by)
-            select {companyId}, uuidv7(), r.variant_id, case when r.has_override then {storeId} else '00000000-0000-0000-0000-000000000000'::uuid end,
+            select {companyId}, uuidv7(), r.variant_id, case when r.has_override then {storeId} else cast(null as uuid) end,
                    'SALE', r.current_price, r.old_price, {batchId}, {PriceChangeReasonCodes.PriceReversal}, {changedBy}
             from restorable r
             """, cancellationToken);
@@ -153,7 +153,7 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
                     returning vp.variant_id
                 )
                 insert into catalog.price_events (company_id, id, variant_id, store_id, price_type, old_price, new_price, batch_id, reason, changed_by)
-                select {company}, uuidv7(), t.variant_id, {HeadOfficeStoreId}, {priceTypeParameter}, t.old_price, t.new_price, {batch}, {reasonParameter}, {user}
+                select {company}, uuidv7(), t.variant_id, {CompanyListStoreId}, {priceTypeParameter}, t.old_price, t.new_price, {batch}, {reasonParameter}, {user}
                 from target t join changed c on c.variant_id = t.variant_id
                 """;
         }
@@ -173,7 +173,7 @@ public sealed class BulkPriceRepository(DatabaseSession databaseSession, ICurren
                     returning vp.variant_id
                 )
                 insert into catalog.price_events (company_id, id, variant_id, store_id, price_type, old_price, new_price, batch_id, reason, changed_by)
-                select {company}, uuidv7(), t.variant_id, {HeadOfficeStoreId}, {priceTypeParameter}, t.old_price, t.new_price, {batch}, {reasonParameter}, {user}
+                select {company}, uuidv7(), t.variant_id, {CompanyListStoreId}, {priceTypeParameter}, t.old_price, t.new_price, {batch}, {reasonParameter}, {user}
                 from target t join changed c on c.variant_id = t.variant_id
                 """;
         }

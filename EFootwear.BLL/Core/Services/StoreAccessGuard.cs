@@ -10,7 +10,7 @@ public sealed class StoreAccessGuard(RequestContext requestContext, IStoreReposi
     public async Task EnsureAccessibleAsync(Guid storeId, CancellationToken cancellationToken)
     {
         if (storeId == Guid.Empty)
-            throw new DomainException(ErrorKind.Validation, "Choose a store (the head office has no store settings).");
+            throw new DomainException(ErrorKind.Validation, "Choose a store.");
         if (!requestContext.CanAccessStore(storeId))
             throw new DomainException(ErrorKind.Forbidden, "You do not have access to this store.");
         var accessibleStores = await storeRepository.ListAccessibleAsync(cancellationToken);

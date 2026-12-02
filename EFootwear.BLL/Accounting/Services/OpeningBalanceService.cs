@@ -8,7 +8,7 @@ namespace EFootwear.BLL.Accounting.Services;
 
 /// <summary>
 /// The Opening Balance screen (docx 2.18) for one store at a time. Account lines belong to the store of the account; customer,
-/// vendor and staff lines belong to the head office (they are company-wide). Saving a line again replaces its opening balance by reversal and
+/// vendor and staff lines belong to the company itself, with no store (they are company-wide). Saving a line again replaces its opening balance by reversal and
 /// repost inside the database; lines that did not change are skipped, so saving the same screen twice posts nothing twice.
 /// </summary>
 public sealed class OpeningBalanceService(
@@ -17,7 +17,7 @@ public sealed class OpeningBalanceService(
     IUnitOfWork unitOfWork,
     ILogger<OpeningBalanceService> logger)
 {
-    public async Task<OpeningBalanceSheetResponse> GetSheetAsync(Guid storeId, CancellationToken cancellationToken)
+    public async Task<OpeningBalanceSheetResponse> GetSheetAsync(Guid? storeId, CancellationToken cancellationToken)
     {
         EnsureStoreAccess(storeId);
         var rows = await openingBalanceRepository.ListRowsAsync(storeId, cancellationToken);
@@ -42,7 +42,7 @@ public sealed class OpeningBalanceService(
             EnsureLineIsWellFormed(line, seenLines);
             var currentRow = currentRows.GetValueOrDefault((line.AccountId, line.CustomerId, line.VendorId, line.StaffId))
                 ?? throw new DomainException(ErrorKind.Validation,
-                    "A line refers to an account, customer, vendor or staff member that cannot hold an opening balance in this store.");
+                    "A line refers to an account, customer, vendor or staff member that cannot hold an opening balance here.");
 
             if (IsUnchanged(currentRow, line, request.EntryDate))
             {
@@ -56,7 +56,7 @@ public sealed class OpeningBalanceService(
         }
 
         await unitOfWork.CommitAsync(cancellationToken);
-        logger.LogInformation("Opening balances saved for store {StoreId} in company {CompanyId} by user {UserId}: {Posted} posted, {Unchanged} unchanged, {Cleared} cleared",
+        logger.LogInformation("Opening balances saved for store {StoreId} (empty: the company itself) in company {CompanyId} by user {UserId}: {Posted} posted, {Unchanged} unchanged, {Cleared} cleared",
             request.StoreId, currentUser.CompanyId, currentUser.UserId, postedCount, unchangedCount, clearedCount);
         return new SaveOpeningBalancesResponse(postedCount, unchangedCount, clearedCount);
     }
@@ -82,10 +82,12 @@ public sealed class OpeningBalanceService(
             throw new DomainException(ErrorKind.Validation, "An account, customer, vendor or staff member appears twice in the list.");
     }
 
-    private void EnsureStoreAccess(Guid storeId)
+    private void EnsureStoreAccess(Guid? storeId)
     {
-        // The head office (nil id) is reachable only by people who may see every store.
-        if (!currentUser.CanAccessStore(storeId))
-            throw new DomainException(ErrorKind.Forbidden, "You do not have access to this store.");
+        // No store means the company itself: only people who may work in every store can use it.
+        if (storeId == Guid.Empty)
+            throw new DomainException(ErrorKind.Validation, "Choose a store, or leave the store empty for the company.");
+        if (storeId is null ? !currentUser.HasAccessToAllStores : !currentUser.CanAccessStore(storeId.Value))
+            throw new DomainException(ErrorKind.Forbidden, storeId is null ? "Only people who may work in every store can use the company records." : "You do not have access to this store.");
     }
 }

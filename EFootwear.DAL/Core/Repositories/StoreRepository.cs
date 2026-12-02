@@ -19,7 +19,7 @@ public sealed class StoreRepository(DatabaseSession databaseSession) : IStoreRep
             .FromSql($"select * from core.stores where core.store_allowed(id)")
             .AsNoTracking()
             .OrderBy(store => store.Id)
-            .Select(store => new StoreResponse(store.Id, store.Code, store.Name, store.IsHeadOffice, store.IsActive))
+            .Select(store => new StoreResponse(store.Id, store.Code, store.Name, store.IsActive))
             .ToListAsync(cancellationToken);
     }
 
@@ -30,7 +30,7 @@ public sealed class StoreRepository(DatabaseSession databaseSession) : IStoreRep
         return await databaseContext.Stores.AsNoTracking()
             .Where(store => store.CompanyId == companyId)
             .OrderBy(store => store.Id)
-            .Select(store => new StoreResponse(store.Id, store.Code, store.Name, store.IsHeadOffice, store.IsActive))
+            .Select(store => new StoreResponse(store.Id, store.Code, store.Name, store.IsActive))
             .ToListAsync(cancellationToken);
     }
 
@@ -58,7 +58,7 @@ public sealed class StoreRepository(DatabaseSession databaseSession) : IStoreRep
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var requestedStoreIds = storeIds.ToArray();
         return await databaseContext.Stores.AsNoTracking()
-            .Where(store => store.CompanyId == companyId && requestedStoreIds.Contains(store.Id) && store.IsActive && !store.IsHeadOffice)
+            .Where(store => store.CompanyId == companyId && requestedStoreIds.Contains(store.Id) && store.IsActive)
             .Select(store => store.Id)
             .ToListAsync(cancellationToken);
     }

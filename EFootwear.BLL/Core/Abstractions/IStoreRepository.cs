@@ -11,7 +11,7 @@ public interface IStoreRepository
     /// <summary>Stores of the caller's company that the caller may access.</summary>
     Task<IReadOnlyList<StoreResponse>> ListAccessibleAsync(CancellationToken cancellationToken);
 
-    /// <summary>All stores of a company, including head office. Platform administrators only.</summary>
+    /// <summary>All stores of a company. Platform administrators only.</summary>
     Task<IReadOnlyList<StoreResponse>> ListForCompanyAsync(Guid companyId, CancellationToken cancellationToken);
 
     Task<bool> CodeExistsAsync(Guid companyId, string code, CancellationToken cancellationToken);
@@ -19,7 +19,7 @@ public interface IStoreRepository
     /// <summary>Creates a store. The schema trigger creates its stock, cash, sales and loss accounts.</summary>
     Task<Guid> CreateAsync(Guid companyId, string code, string name, CancellationToken cancellationToken);
 
-    /// <summary>The given ids that are active, not head office, and belong to the company.</summary>
+    /// <summary>The given ids that are active and belong to the company.</summary>
     Task<IReadOnlyList<Guid>> ActiveSellingStoreIdsAsync(Guid companyId, IReadOnlyCollection<Guid> storeIds,
                                                          CancellationToken cancellationToken);
 }

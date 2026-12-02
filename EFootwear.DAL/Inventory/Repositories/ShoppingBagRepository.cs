@@ -17,7 +17,7 @@ public sealed class ShoppingBagRepository(DatabaseSession databaseSession, ICurr
             select s.id as "StoreId", s.name as "StoreName", coalesce(b.quantity_on_hand, 0) as "QuantityOnHand"
               from core.stores s
               left join inv.shopping_bag_stock b on b.company_id = s.company_id and b.store_id = s.id
-             where s.company_id = {companyId} and s.is_active and s.id <> '00000000-0000-0000-0000-000000000000'::uuid
+             where s.company_id = {companyId} and s.is_active
              order by s.name
             """).ToListAsync(cancellationToken);
         return rows.Select(row => new ShoppingBagStockResponse(row.StoreId, row.StoreName, row.QuantityOnHand)).ToList();

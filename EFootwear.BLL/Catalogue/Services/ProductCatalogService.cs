@@ -76,8 +76,8 @@ public sealed class ProductCatalogService(
         foreach (var data in writeData)
         {
             var variantId = await productRepository.InsertVariantAsync(productId, data, currentUser.UserId, cancellationToken);
-            priceEvents.Add(new PriceEventWriteData(variantId, Guid.Empty, PriceTypeCodes.Purchase, null, data.PurchasePrice, null, PriceChangeReasonCodes.InitialPrice));
-            priceEvents.Add(new PriceEventWriteData(variantId, Guid.Empty, PriceTypeCodes.Sale, null, data.SalePrice, null, PriceChangeReasonCodes.InitialPrice));
+            priceEvents.Add(new PriceEventWriteData(variantId, null, PriceTypeCodes.Purchase, null, data.PurchasePrice, null, PriceChangeReasonCodes.InitialPrice));
+            priceEvents.Add(new PriceEventWriteData(variantId, null, PriceTypeCodes.Sale, null, data.SalePrice, null, PriceChangeReasonCodes.InitialPrice));
         }
         await priceHistoryRepository.AddEventsAsync(priceEvents, currentUser.UserId, cancellationToken);
 
@@ -140,9 +140,9 @@ public sealed class ProductCatalogService(
                 await productRepository.UpdateVariantPricesAsync(snapshot.VariantId, data.PurchasePrice, data.SalePrice, cancellationToken);
                 sizesOrPricesChanged = true;
                 if (snapshot.PurchasePrice != data.PurchasePrice)
-                    priceEvents.Add(new PriceEventWriteData(snapshot.VariantId, Guid.Empty, PriceTypeCodes.Purchase, snapshot.PurchasePrice, data.PurchasePrice, null, PriceChangeReasonCodes.ProductEdit));
+                    priceEvents.Add(new PriceEventWriteData(snapshot.VariantId, null, PriceTypeCodes.Purchase, snapshot.PurchasePrice, data.PurchasePrice, null, PriceChangeReasonCodes.ProductEdit));
                 if (snapshot.SalePrice != data.SalePrice)
-                    priceEvents.Add(new PriceEventWriteData(snapshot.VariantId, Guid.Empty, PriceTypeCodes.Sale, snapshot.SalePrice, data.SalePrice, null, PriceChangeReasonCodes.ProductEdit));
+                    priceEvents.Add(new PriceEventWriteData(snapshot.VariantId, null, PriceTypeCodes.Sale, snapshot.SalePrice, data.SalePrice, null, PriceChangeReasonCodes.ProductEdit));
             }
         }
 
@@ -156,8 +156,8 @@ public sealed class ProductCatalogService(
         foreach (var data in writeData.Where(candidate => candidate.VariantId is null))
         {
             var variantId = await productRepository.InsertVariantAsync(productId, data, currentUser.UserId, cancellationToken);
-            priceEvents.Add(new PriceEventWriteData(variantId, Guid.Empty, PriceTypeCodes.Purchase, null, data.PurchasePrice, null, PriceChangeReasonCodes.InitialPrice));
-            priceEvents.Add(new PriceEventWriteData(variantId, Guid.Empty, PriceTypeCodes.Sale, null, data.SalePrice, null, PriceChangeReasonCodes.InitialPrice));
+            priceEvents.Add(new PriceEventWriteData(variantId, null, PriceTypeCodes.Purchase, null, data.PurchasePrice, null, PriceChangeReasonCodes.InitialPrice));
+            priceEvents.Add(new PriceEventWriteData(variantId, null, PriceTypeCodes.Sale, null, data.SalePrice, null, PriceChangeReasonCodes.InitialPrice));
             sizesOrPricesChanged = true;
         }
 

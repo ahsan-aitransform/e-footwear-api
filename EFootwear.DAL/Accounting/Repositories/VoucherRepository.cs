@@ -29,7 +29,7 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
     // 7 vendor, 8 staff, 9 search text (exact voucher number), 10 search pattern. Every optional filter is cast so PostgreSQL can type a null.
     private const string VoucherFilterFromAndWhere = """
         from acct.vouchers v
-        join core.stores s on s.company_id = v.company_id and s.id = v.store_id
+        left join core.stores s on s.company_id = v.company_id and s.id = v.store_id
         join acct.accounts debit_account on debit_account.company_id = v.company_id and debit_account.id = v.debit_account_id
         join acct.accounts credit_account on credit_account.company_id = v.company_id and credit_account.id = v.credit_account_id
         left join contacts.v_contact_directory p on p.company_id = v.company_id
@@ -59,14 +59,14 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
         p.name as "ContactName", v.ref_no as "ReferenceNumber", v.description as "Description", v.status as "StatusCode"
         """;
 
-    public async Task<long> GetNextVoucherNumberAsync(Guid storeId, string voucherTypeCode, CancellationToken cancellationToken)
+    public async Task<long> GetNextVoucherNumberAsync(Guid? storeId, string voucherTypeCode, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
         var seriesCode = voucherTypeCode + "_VOUCHER";
         return await databaseContext.Database.SqlQuery<long>($"""
             select coalesce((select next_value from core.number_series
-                              where company_id = {companyId} and store_id = {storeId} and series_code = {seriesCode}
+                              where company_id = {companyId} and store_id is not distinct from cast({storeId} as uuid) and series_code = {seriesCode}
                                 and period_key = date '1900-01-01'), 1) as "Value"
             """).SingleAsync(cancellationToken);
     }
@@ -102,7 +102,7 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
                    v.status as "StatusCode", v.void_reason as "VoidReason", v.voided_at as "VoidedAt", v.created_at as "CreatedAt",
                    v.row_ver as "RowVersion", v.journal_entry_id as "JournalEntryId"
               from acct.vouchers v
-              join core.stores s on s.company_id = v.company_id and s.id = v.store_id
+              left join core.stores s on s.company_id = v.company_id and s.id = v.store_id
               left join contacts.v_contact_directory p on p.company_id = v.company_id
                and p.kind_code = (case when v.customer_id is not null then 'CUSTOMER' when v.vendor_id is not null then 'VENDOR' else 'STAFF' end)
                and p.id = coalesce(v.customer_id, v.vendor_id, v.staff_id)
@@ -145,13 +145,13 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
                                                                            allocation.InvoiceNumber, allocation.Amount)).ToList());
     }
 
-    public async Task<Guid?> FindIdByNumberAsync(string voucherTypeCode, long voucherNumber, Guid storeId, CancellationToken cancellationToken)
+    public async Task<Guid?> FindIdByNumberAsync(string voucherTypeCode, long voucherNumber, Guid? storeId, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
         var matches = await databaseContext.Database.SqlQuery<Guid>($"""
             select v.id as "Value" from acct.vouchers v
-             where v.company_id = {companyId} and v.store_id = {storeId} and v.voucher_type = {voucherTypeCode} and v.voucher_no = {voucherNumber}
+             where v.company_id = {companyId} and v.store_id is not distinct from cast({storeId} as uuid) and v.voucher_type = {voucherTypeCode} and v.voucher_no = {voucherNumber}
             """).ToListAsync(cancellationToken);
         return matches.Count == 0 ? null : matches[0];
     }
@@ -306,8 +306,8 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
     private sealed class VoucherHeaderRow
     {
         public Guid Id { get; set; }
-        public Guid StoreId { get; set; }
-        public string StoreName { get; set; } = "";
+        public Guid? StoreId { get; set; }
+        public string? StoreName { get; set; }
         public string VoucherTypeCode { get; set; } = "";
         public long VoucherNumber { get; set; }
         public DateOnly VoucherDate { get; set; }
@@ -351,8 +351,8 @@ public sealed class VoucherRepository(DatabaseSession databaseSession, ICurrentU
     private sealed class VoucherListRow
     {
         public Guid Id { get; set; }
-        public Guid StoreId { get; set; }
-        public string StoreName { get; set; } = "";
+        public Guid? StoreId { get; set; }
+        public string? StoreName { get; set; }
         public string VoucherTypeCode { get; set; } = "";
         public long VoucherNumber { get; set; }
         public DateOnly VoucherDate { get; set; }

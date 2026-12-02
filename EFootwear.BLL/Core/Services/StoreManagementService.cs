@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace EFootwear.BLL.Core.Services;
 
 /// <summary>
-/// Store administration by the company: create, edit, deactivate and reactivate stores (ADD-05). The head office is never
+/// Store administration by the company: create, edit, deactivate and reactivate stores (ADD-05). A store is never
 /// deactivated. The plan limit (platform.plans.max_stores) is checked here for a clear message and again by a database trigger.
 /// </summary>
 public sealed class StoreManagementService(
@@ -65,11 +65,9 @@ public sealed class StoreManagementService(
         var companyId = requestContext.CompanyId;
         var store = await storeManagementRepository.FindAsync(companyId, storeId, cancellationToken)
             ?? throw new DomainException(ErrorKind.NotFound, "Store not found.");
-        if (store.IsHeadOffice && !isActive)
-            throw new DomainException(ErrorKind.Validation, "The head office cannot be deactivated.");
         if (store.IsActive == isActive) return;
 
-        if (isActive && !store.IsHeadOffice) EnsureWithinStoreLimit(await GetPlanUsageOfOwnCompanyAsync(cancellationToken));
+        if (isActive) EnsureWithinStoreLimit(await GetPlanUsageOfOwnCompanyAsync(cancellationToken));
         await storeManagementRepository.SetActiveAsync(companyId, storeId, isActive, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
         logger.LogInformation("Store {StoreId} {State} by user {UserId}", storeId, isActive ? "activated" : "deactivated", requestContext.UserId);

@@ -81,7 +81,7 @@ public sealed class ProductDiscountRepository(DatabaseSession databaseSession, I
                      where ep.company_id = p.company_id and ep.store_id = st.id and v.product_id = p.id and not ep.is_conflict
                        and ep.channel_id = (select ch.id from integ.channels ch where ch.company_id = p.company_id and ch.kind = 'STORE_POS' and ch.is_active order by ch.code limit 1)) as "DiscountPercent"
             from catalog.products p
-            join core.stores st on st.company_id = p.company_id and st.id <> '00000000-0000-0000-0000-000000000000'::uuid and st.is_active and core.store_allowed(st.id)
+            join core.stores st on st.company_id = p.company_id and st.is_active and core.store_allowed(st.id)
             where p.company_id = {companyId} and p.id = {productId} and not p.is_deleted
             order by st.name
             """).ToListAsync(cancellationToken);

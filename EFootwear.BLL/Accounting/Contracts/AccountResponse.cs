@@ -8,7 +8,7 @@ public sealed record AccountResponse(
     string GroupName,
     string MainTypeCode,
     string Name,
-    Guid StoreId,
+    Guid? StoreId,
     string? SystemRole,
     bool IsPostable,
     bool IsSubledgerControl,

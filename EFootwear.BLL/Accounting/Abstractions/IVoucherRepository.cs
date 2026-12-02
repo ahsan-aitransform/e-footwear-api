@@ -9,15 +9,15 @@ namespace EFootwear.BLL.Accounting.Abstractions;
 /// </summary>
 public interface IVoucherRepository
 {
-    /// <summary>The number the next voucher of this type will get in this store. It is a preview: the number is allocated when the voucher is posted.</summary>
-    Task<long> GetNextVoucherNumberAsync(Guid storeId, string voucherTypeCode, CancellationToken cancellationToken);
+    /// <summary>The number the next voucher of this type will get in this store (or in the company, with no store). It is a preview: the number is allocated when the voucher is posted.</summary>
+    Task<long> GetNextVoucherNumberAsync(Guid? storeId, string voucherTypeCode, CancellationToken cancellationToken);
 
     /// <summary>Posts the voucher and returns its id. A repeated client transaction id returns the id of the voucher posted the first time.</summary>
     Task<Guid> PostAsync(string voucherTypeCode, PostVoucherRequest request, CancellationToken cancellationToken);
 
     Task<VoucherResponse?> FindByIdAsync(Guid voucherId, CancellationToken cancellationToken);
 
-    Task<Guid?> FindIdByNumberAsync(string voucherTypeCode, long voucherNumber, Guid storeId, CancellationToken cancellationToken);
+    Task<Guid?> FindIdByNumberAsync(string voucherTypeCode, long voucherNumber, Guid? storeId, CancellationToken cancellationToken);
 
     Task<PagedResult<VoucherListItemResponse>> SearchAsync(VoucherSearchFilter filter, PageRequest pageRequest, CancellationToken cancellationToken);
 

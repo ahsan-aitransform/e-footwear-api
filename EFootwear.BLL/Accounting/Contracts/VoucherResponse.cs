@@ -6,8 +6,8 @@ namespace EFootwear.BLL.Accounting.Contracts;
 /// </summary>
 public sealed record VoucherResponse(
     Guid Id,
-    Guid StoreId,
-    string StoreName,
+    Guid? StoreId,
+    string? StoreName,
     string VoucherTypeCode,
     long VoucherNumber,
     DateOnly VoucherDate,

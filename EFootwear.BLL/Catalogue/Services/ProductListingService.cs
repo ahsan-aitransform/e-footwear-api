@@ -9,7 +9,7 @@ namespace EFootwear.BLL.Catalogue.Services;
 
 /// <summary>
 /// The read screens of the catalogue: View Products (docx 4.2), Check Price (4.5), Products Stock with Sizes On Multiple
-/// Stores (4.14) and the Product Report (4.15). A store named in a request must be one the caller may work in (the head office is not a store that
+/// Stores (4.14) and the Product Report (4.15). A store named in a request must be one the caller may work in (the company itself is not a store that
 /// holds stock or has its own prices). Row-level security additionally hides the stock of stores the caller may not see.
 /// </summary>
 public sealed class ProductListingService(IProductListingRepository productListingRepository, ICurrentUser currentUser)

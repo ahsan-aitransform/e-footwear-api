@@ -27,7 +27,7 @@ public static class DocumentNumberSeriesCodes
     public const string VendorPurchaseOrder = "VENDOR_PURCHASE_ORDER";
     public const string CompanyPurchaseOrder = "COMPANY_PURCHASE_ORDER";
 
-    /// <summary>Company-wide product codes (catalog.products.code), always on the head-office series; allocated by catalog.allocate_next_product_code().</summary>
+    /// <summary>Company-wide product codes (catalog.products.code), always on the company's series (no store); allocated by catalog.allocate_next_product_code().</summary>
     public const string ProductCode = "PRODUCT_CODE";
 
     public static readonly IReadOnlyList<string> All =

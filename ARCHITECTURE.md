@@ -105,7 +105,7 @@ Test names are sentences: `A_company_token_is_refused_on_every_platform_endpoint
 * All data access goes through `DatabaseSession`, which opens one transaction per request and sets `app.company_id`, `app.user_id`, `app.all_stores`,
   `app.store_ids`, `app.platform_admin` with `set_config(..., true)` (`SessionContextKeys`). Row-level security in PostgreSQL reads them.
 * The API connects as `pos_app_login` (member of `pos_app`), never as a superuser; it refuses to start otherwise (`DatabaseRoleGuard`).
-* Every company table has `company_id`, every store table also `store_id`; the head office is the store with the nil uuid.
+* Every company table has `company_id`, every store table also `store_id`. There is no head office: what belongs to the company as a whole (company accounts, salary, opening balances of vendors and staff, company vouchers and expenses, company price list) has a NULL `store_id` and is visible only to people who may work in every store (`core.store_allowed(NULL)`). Keys that contain `store_id` are `UNIQUE NULLS NOT DISTINCT`. Stock, sales and transfers always have a real store.
 * Before using a store id from a request, check `requestContext.CanAccessStore(storeId)`.
 
 ## 7. Data access patterns

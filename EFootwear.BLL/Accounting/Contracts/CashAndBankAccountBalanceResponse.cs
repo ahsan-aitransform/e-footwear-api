@@ -9,7 +9,7 @@ public sealed record CashAndBankAccountBalanceResponse(
     string AccountCode,
     string AccountTitle,
     string KindCode,
-    Guid StoreId,
-    string StoreName,
+    Guid? StoreId,
+    string? StoreName,
     long BalanceAmount,
     string BalanceSideCode);

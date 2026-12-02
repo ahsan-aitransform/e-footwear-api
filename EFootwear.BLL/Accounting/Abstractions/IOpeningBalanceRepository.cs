@@ -11,12 +11,12 @@ namespace EFootwear.BLL.Accounting.Abstractions;
 public interface IOpeningBalanceRepository
 {
     /// <summary>
-    /// The lines of the screen for a store: its accounts (not stock accounts, not the subledger control account), and for the head
-    /// office also every customer, vendor and staff member, each with the opening balance in force.
+    /// The lines of the screen for a store: its accounts (not stock accounts, not the subledger control account). With no store (the company
+    /// itself) they are the company's own accounts and every vendor and staff member, each with the opening balance in force.
     /// </summary>
-    Task<IReadOnlyList<OpeningBalanceRowResponse>> ListRowsAsync(Guid storeId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<OpeningBalanceRowResponse>> ListRowsAsync(Guid? storeId, CancellationToken cancellationToken);
 
     /// <summary>Posts or replaces one opening balance (zero amounts clear it). Exactly one of account / contact (customer, vendor or staff member) is given.</summary>
-    Task PostAsync(Guid? accountId, ContactReference? contact, Guid storeId, long debitAmount, long creditAmount, DateOnly entryDate,
+    Task PostAsync(Guid? accountId, ContactReference? contact, Guid? storeId, long debitAmount, long creditAmount, DateOnly entryDate,
                    CancellationToken cancellationToken);
 }

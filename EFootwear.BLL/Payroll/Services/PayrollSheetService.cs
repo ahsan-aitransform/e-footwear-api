@@ -53,7 +53,7 @@ public sealed class PayrollSheetService(
             ?? throw new DomainException(ErrorKind.NotFound, "The salary sheet was not found.");
         if (!currentUser.CanAccessStore(sheet.StoreId))
             throw new DomainException(ErrorKind.Forbidden, "You do not have access to this store.");
-        EnsureMayPostToHeadOffice();
+        EnsureMayPostToTheCompany();
         if (sheet.StatusCode != PayrollRunStatusCodes.Draft)
             throw new DomainException(ErrorKind.Conflict, "Only a draft salary sheet can be approved. This one is already approved.");
         if (sheet.Lines.Count == 0)
@@ -108,7 +108,7 @@ public sealed class PayrollSheetService(
             ?? throw new DomainException(ErrorKind.NotFound, "The salary line was not found.");
         if (!currentUser.CanAccessStore(line.StoreId))
             throw new DomainException(ErrorKind.Forbidden, "You do not have access to this store.");
-        EnsureMayPostToHeadOffice();
+        EnsureMayPostToTheCompany();
         EnsureLineCanBePaid(line, request.Amount);
 
         var paymentId = await payrollRepository.PaySalaryAsync(
@@ -142,15 +142,15 @@ public sealed class PayrollSheetService(
     }
 
     /// <summary>
-    /// hr.approve_payroll_run and hr.pay_salary post the salary payable to the head-office account (store 0), and row-level security lets only people who
+    /// hr.approve_payroll_run and hr.pay_salary post the salary payable to the company's own account (no store), and row-level security lets only people who
     /// may work in every store post there. A store-limited user would get a bare database error, so the reason is told plainly here.
-    /// [BUSINESS DECISION REQUIRED] who may approve and pay salary (for example a head-office accountant role with all-store access).
+    /// [BUSINESS DECISION REQUIRED] who may approve and pay salary (for example an accountant role with all-store access).
     /// </summary>
-    private void EnsureMayPostToHeadOffice()
+    private void EnsureMayPostToTheCompany()
     {
         if (!currentUser.HasAccessToAllStores)
             throw new DomainException(ErrorKind.Forbidden,
-                "Approving a salary sheet and paying salary are posted to the head office, so only people who may work in every store can do it.");
+                "Approving a salary sheet and paying salary are posted to the company itself, so only people who may work in every store can do it.");
     }
 
     private static void EnsureLineCanBePaid(PayrollLineSummary line, long amount)

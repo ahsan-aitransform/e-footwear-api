@@ -49,6 +49,31 @@ public class VoucherApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task A_voucher_with_no_store_belongs_to_the_company_and_has_its_own_numbers()
+    {
+        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
+        var vendorId = await ContactTestHelpers.CreateVendorAsync(scenario.OwnerClient, "Vendor Of The Company");
+        var bankAccountId = await AccountIdAsync(environment, scenario.CompanyId, "1020");
+
+        var company = await PostVoucherAsync(scenario.OwnerClient, PaymentUrl, VoucherBody(null, VendorTarget(vendorId), AccountTarget(bankAccountId), 4_000));
+        var store = await PostVoucherAsync(scenario.OwnerClient, PaymentUrl, VoucherBody(scenario.FirstStoreId, VendorTarget(vendorId), AccountTarget(await FirstStoreCashAccountIdAsync(environment, scenario.CompanyId)), 500));
+
+        Assert.Equal(JsonValueKind.Null, company.GetProperty("storeId").ValueKind);
+        Assert.Equal(JsonValueKind.Null, company.GetProperty("storeName").ValueKind);
+        Assert.Equal(1, company.GetProperty("voucherNumber").GetInt64());
+        Assert.Equal(1, store.GetProperty("voucherNumber").GetInt64());   // the company and each store count on their own
+        Assert.Equal(0, await JournalDifferenceAsync(environment, scenario.CompanyId));
+
+        var listed = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(VouchersUrl));
+        Assert.Equal(2, listed.GetProperty("totalCount").GetInt64());   // "every store" also lists what has no store
+        var context = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync($"{VouchersUrl}/{ApiRoutes.Vouchers.PaymentEntryContext}"));
+        Assert.Equal(2, context.GetProperty("nextVoucherNumber").GetInt64());
+        var found = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(
+            $"{VouchersUrl}/{ApiRoutes.Vouchers.ByNumber}?voucherTypeCode=PAYMENT&voucherNumber=1"));
+        Assert.Equal(JsonValueKind.Null, found.GetProperty("storeId").ValueKind);
+    }
+
+    [Fact]
     public async Task Voucher_numbers_count_up_per_type_and_store_and_the_entry_context_previews_the_next_one()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
@@ -386,9 +411,9 @@ public class VoucherApiTests(ApiTestEnvironment environment)
         Assert.Equal(HttpStatusCode.Forbidden, (await secondStoreManager.GetAsync($"{VouchersUrl}?storeId={scenario.FirstStoreId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await secondStoreManager.PostAsJsonAsync(PaymentUrl,
             VoucherBody(scenario.FirstStoreId, VendorTarget(vendorId), AccountTarget(cashAccountId), 100))).StatusCode);
-        // the head office is reachable only by people who may see every store
+        // the company itself (no store) is reachable only by people who may see every store
         Assert.Equal(HttpStatusCode.Forbidden, (await secondStoreManager.PostAsJsonAsync(PaymentUrl,
-            VoucherBody(Guid.Empty, VendorTarget(vendorId), AccountTarget(cashAccountId), 100))).StatusCode);
+            VoucherBody(null, VendorTarget(vendorId), AccountTarget(cashAccountId), 100))).StatusCode);
 
         // the owner sees both stores' vouchers
         await PostVoucherAsync(scenario.OwnerClient, PaymentUrl, VoucherBody(secondStoreId, VendorTarget(vendorId), AccountTarget(await AccountIdAsync(environment, scenario.CompanyId, "CASH-S2")), 900));

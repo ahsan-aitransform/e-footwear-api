@@ -6,7 +6,7 @@ namespace EFootwear.BLL.Accounting.Contracts;
 /// Guid again returns the voucher that was posted the first time instead of posting a second one.
 /// </summary>
 public sealed record PostVoucherRequest(
-    Guid StoreId,
+    Guid? StoreId,
     DateOnly VoucherDate,
     VoucherTargetRequest DebitTarget,
     VoucherTargetRequest CreditTarget,

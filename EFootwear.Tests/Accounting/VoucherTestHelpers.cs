@@ -27,7 +27,7 @@ public static class VoucherTestHelpers
 
     /// <summary>A voucher request. <c>debit</c> is the "To" box (Dr), <c>credit</c> the "From" box (Cr).</summary>
     public static object VoucherBody(
-        Guid storeId, object debit, object credit, long amount, string voucherDate = TestVoucherDate, string? description = "Test voucher",
+        Guid? storeId, object debit, object credit, long amount, string voucherDate = TestVoucherDate, string? description = "Test voucher",
         Guid? clientTransactionId = null, object? allocations = null, string? paymentMode = "CASH", string? referenceNumber = null) =>
         new
         {

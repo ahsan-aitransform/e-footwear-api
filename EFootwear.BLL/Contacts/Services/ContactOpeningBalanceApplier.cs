@@ -26,7 +26,7 @@ public sealed class ContactOpeningBalanceApplier(IOpeningBalanceRepository openi
             throw new DomainException(ErrorKind.Forbidden, "You do not have the permission to enter opening balances.", ErrorCodes.PermissionDenied);
 
         var isDebit = openingBalance.SideCode == OpeningBalanceSideCodes.Debit;
-        await openingBalanceRepository.PostAsync(null, new ContactReference(kindCode, contactId), AccountingScope.HeadOfficeStoreId,
+        await openingBalanceRepository.PostAsync(null, new ContactReference(kindCode, contactId), null,
                                                  isDebit ? openingBalance.Amount : 0, isDebit ? 0 : openingBalance.Amount,
                                                  openingBalance.AsOfDate, cancellationToken);
     }

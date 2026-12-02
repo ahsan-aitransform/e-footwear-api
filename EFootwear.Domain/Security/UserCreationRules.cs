@@ -11,7 +11,7 @@ namespace EFootwear.Domain.Security;
 ///   Store manager           -> creates CASHIER_SALESMAN, ACCOUNTANT only, in its own stores
 ///   Everyone else           -> creates nobody
 ///
-/// The database checks the company and the store ids (they must belong to the company and not be head office).
+/// The database checks the company and the store ids (they must belong to the company).
 /// </summary>
 public static partial class UserCreationRules
 {
@@ -51,7 +51,7 @@ public static partial class UserCreationRules
             throw new DomainException(ErrorKind.Validation, "Choose the store for this user.");
 
         if (storeIds.Any(storeId => storeId == Guid.Empty))
-            throw new DomainException(ErrorKind.Validation, "Choose a store. Head office cannot hold store staff.");
+            throw new DomainException(ErrorKind.Validation, "Choose a store.");
 
         if (targetRoleCode == RoleCodes.StoreManager && storeIds.Count != 1)
             throw new DomainException(ErrorKind.Validation, "A store manager heads exactly one store.");

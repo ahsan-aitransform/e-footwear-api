@@ -19,9 +19,9 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
 {
     private static readonly string OpeningBalancesUrl = TestScenarioBuilder.Url(ApiRoutes.OpeningBalances.Root);
 
-    private static string SheetUrl(Guid storeId) => $"{OpeningBalancesUrl}?storeId={storeId}";
+    private static string SheetUrl(Guid? storeId) => storeId is null ? OpeningBalancesUrl : $"{OpeningBalancesUrl}?storeId={storeId}";
 
-    private static async Task<JsonElement> GetSheetAsync(HttpClient client, Guid storeId) =>
+    private static async Task<JsonElement> GetSheetAsync(HttpClient client, Guid? storeId) =>
         await OwnerCompanyScenario.ReadJsonAsync(await client.GetAsync(SheetUrl(storeId)));
 
     private static JsonElement FindRowByCode(JsonElement sheet, string code) =>
@@ -33,20 +33,20 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
     private static object CustomerLine(Guid customerId, long debit, long credit) =>
         new { accountId = (Guid?)null, customerId = (Guid?)customerId, debitAmount = debit, creditAmount = credit };
 
-    private static object Save(Guid storeId, string entryDate, params object[] lines) => new { storeId, entryDate, lines };
+    private static object Save(Guid? storeId, string entryDate, params object[] lines) => new { storeId, entryDate, lines };
 
     private async Task<long> NetBalanceOfAccountAsync(Guid companyId, Guid accountId) =>
         await environment.Database.QueryScalarAsOwnerAsync<long>(
             "select coalesce(sum(debit - credit), 0)::bigint from acct.journal_lines where company_id = $1 and account_id = $2", companyId, accountId);
 
     [Fact]
-    public async Task The_head_office_sheet_lists_accounts_vendors_and_staff_but_no_customers_and_not_the_accounts_the_system_manages()
+    public async Task The_company_sheet_lists_accounts_vendors_and_staff_but_no_customers_and_not_the_accounts_the_system_manages()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var sheet = await GetSheetAsync(scenario.OwnerClient, Guid.Empty);
+        var sheet = await GetSheetAsync(scenario.OwnerClient, null);
         var codes = sheet.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("code").GetString()!).ToList();
 
-        Assert.Contains("1010", codes);     // cash in hand (head office)
+        Assert.Contains("1010", codes);     // cash in hand
         Assert.Contains("1020", codes);     // bank
         Assert.Contains("3010", codes);     // capital
         Assert.All(sheet.GetProperty("rows").EnumerateArray(),
@@ -74,32 +74,32 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
     public async Task Saving_posts_one_balanced_entry_and_saving_again_replaces_it_by_reversal_and_repost()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var cashAccountId = FindRowByCode(await GetSheetAsync(scenario.OwnerClient, Guid.Empty), "1010").GetProperty("accountId").GetGuid();
+        var cashAccountId = FindRowByCode(await GetSheetAsync(scenario.OwnerClient, null), "1010").GetProperty("accountId").GetGuid();
 
-        var first = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01", AccountLine(cashAccountId, 100_000, 0))));
+        var first = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(null, "2026-01-01", AccountLine(cashAccountId, 100_000, 0))));
         Assert.Equal(1, first.GetProperty("postedCount").GetInt32());
         Assert.Equal(100_000, await NetBalanceOfAccountAsync(scenario.CompanyId, cashAccountId));
         Assert.Equal(0, await ContactTestHelpers.JournalDifferenceAsync(environment, scenario.CompanyId));
 
         // saving the same screen twice posts nothing twice
-        var again = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01", AccountLine(cashAccountId, 100_000, 0))));
+        var again = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(null, "2026-01-01", AccountLine(cashAccountId, 100_000, 0))));
         Assert.Equal(0, again.GetProperty("postedCount").GetInt32());
         Assert.Equal(1, again.GetProperty("unchangedCount").GetInt32());
         Assert.Equal(1L, await environment.Database.QueryScalarAsOwnerAsync<long>(
             "select count(*) from acct.journal_entries where company_id = $1 and source_type like 'OPENING%'", scenario.CompanyId));
 
         // a changed amount reverses the old entry and posts a new one; the old entry is still there
-        var changed = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01", AccountLine(cashAccountId, 80_000, 0))));
+        var changed = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(null, "2026-01-01", AccountLine(cashAccountId, 80_000, 0))));
         Assert.Equal(1, changed.GetProperty("postedCount").GetInt32());
         Assert.Equal(3L, await environment.Database.QueryScalarAsOwnerAsync<long>(
             "select count(*) from acct.journal_entries where company_id = $1 and source_type like 'OPENING%'", scenario.CompanyId));
         Assert.Equal(1L, await environment.Database.QueryScalarAsOwnerAsync<long>(
             "select count(*) from acct.journal_entries where company_id = $1 and source_type = 'OPENING_REVERSAL' and reversal_of is not null", scenario.CompanyId));
         Assert.Equal(80_000, await NetBalanceOfAccountAsync(scenario.CompanyId, cashAccountId));
-        Assert.Equal(80_000, FindRowByCode(await GetSheetAsync(scenario.OwnerClient, Guid.Empty), "1010").GetProperty("debitAmount").GetInt64());
+        Assert.Equal(80_000, FindRowByCode(await GetSheetAsync(scenario.OwnerClient, null), "1010").GetProperty("debitAmount").GetInt64());
 
         // an amount of zero clears the balance
-        var cleared = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01", AccountLine(cashAccountId, 0, 0))));
+        var cleared = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(null, "2026-01-01", AccountLine(cashAccountId, 0, 0))));
         Assert.Equal(1, cleared.GetProperty("clearedCount").GetInt32());
         Assert.Equal(0, await NetBalanceOfAccountAsync(scenario.CompanyId, cashAccountId));
         Assert.Equal(0, await ContactTestHelpers.JournalDifferenceAsync(environment, scenario.CompanyId));
@@ -109,14 +109,14 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
     public async Task A_credit_balance_and_the_difference_are_carried_by_opening_balance_equity()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var sheet = await GetSheetAsync(scenario.OwnerClient, Guid.Empty);
+        var sheet = await GetSheetAsync(scenario.OwnerClient, null);
         var cashAccountId = FindRowByCode(sheet, "1010").GetProperty("accountId").GetGuid();
         var capitalAccountId = FindRowByCode(sheet, "3010").GetProperty("accountId").GetGuid();
 
-        await TestScenarioBuilder.EnsureSuccessAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01",
+        await TestScenarioBuilder.EnsureSuccessAsync(await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(null, "2026-01-01",
             AccountLine(cashAccountId, 74_400, 0), AccountLine(capitalAccountId, 0, 60_000))));
 
-        var after = await GetSheetAsync(scenario.OwnerClient, Guid.Empty);
+        var after = await GetSheetAsync(scenario.OwnerClient, null);
         Assert.Equal(74_400, after.GetProperty("totalDebitAmount").GetInt64());
         Assert.Equal(60_000, after.GetProperty("totalCreditAmount").GetInt64());
         Assert.Equal(14_400, after.GetProperty("differenceAmount").GetInt64());
@@ -136,7 +136,7 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
         var customerId = await ContactTestHelpers.CreateCustomerAsync(scenario.OwnerClient, "Ali Traders");
 
-        var response = await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01", CustomerLine(customerId, 5_000, 0)));
+        var response = await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(null, "2026-01-01", CustomerLine(customerId, 5_000, 0)));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(0L, await environment.Database.QueryScalarAsOwnerAsync<long>(
@@ -147,21 +147,21 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
     public async Task Invalid_lines_are_refused()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var sheet = await GetSheetAsync(scenario.OwnerClient, Guid.Empty);
+        var sheet = await GetSheetAsync(scenario.OwnerClient, null);
         var cashAccountId = FindRowByCode(sheet, "1010").GetProperty("accountId").GetGuid();
         var stockAccountId = await environment.Database.QueryScalarAsOwnerAsync<Guid>(
-            "select id from acct.accounts where company_id = $1 and system_role = 'STOCK' and store_id = '00000000-0000-0000-0000-000000000000'", scenario.CompanyId);
+            "select id from acct.accounts where company_id = $1 and system_role = 'STOCK' and store_id is null", scenario.CompanyId);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl,
-            Save(Guid.Empty, "2026-01-01", AccountLine(cashAccountId, 100, 100)))).StatusCode);                         // both sides
+            Save(null, "2026-01-01", AccountLine(cashAccountId, 100, 100)))).StatusCode);                         // both sides
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl,
-            Save(Guid.Empty, "2026-01-01", AccountLine(cashAccountId, -5, 0)))).StatusCode);                            // negative
+            Save(null, "2026-01-01", AccountLine(cashAccountId, -5, 0)))).StatusCode);                            // negative
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl,
-            Save(Guid.Empty, "2026-01-01", AccountLine(stockAccountId, 100, 0)))).StatusCode);                          // stock account
+            Save(null, "2026-01-01", AccountLine(stockAccountId, 100, 0)))).StatusCode);                          // stock account
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl,
-            Save(Guid.Empty, "2026-01-01", AccountLine(cashAccountId, 1, 0), AccountLine(cashAccountId, 2, 0)))).StatusCode);   // twice
+            Save(null, "2026-01-01", AccountLine(cashAccountId, 1, 0), AccountLine(cashAccountId, 2, 0)))).StatusCode);   // twice
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl,
-            Save(Guid.Empty, "2026-01-01"))).StatusCode);                                                               // nothing to save
+            Save(null, "2026-01-01"))).StatusCode);                                                               // nothing to save
         Assert.Equal(0, await ContactTestHelpers.JournalDifferenceAsync(environment, scenario.CompanyId));
     }
 
@@ -190,14 +190,14 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task A_store_user_cannot_open_the_head_office_sheet_or_another_stores_sheet()
+    public async Task A_store_user_cannot_open_the_company_sheet_or_another_stores_sheet()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
         var secondStoreId = await scenario.CreateStoreAsync("S2");
         var manager = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Settings.OpeningBalance.View);
 
         Assert.Equal(HttpStatusCode.OK, (await manager.GetAsync(SheetUrl(scenario.FirstStoreId))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(SheetUrl(Guid.Empty))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(SheetUrl(null))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(SheetUrl(secondStoreId))).StatusCode);
     }
 
@@ -206,9 +206,9 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
     {
         var companyA = await OwnerCompanyScenario.CreateAsync(environment);
         var companyB = await OwnerCompanyScenario.CreateAsync(environment);
-        var cashAccountOfA = FindRowByCode(await GetSheetAsync(companyA.OwnerClient, Guid.Empty), "1010").GetProperty("accountId").GetGuid();
+        var cashAccountOfA = FindRowByCode(await GetSheetAsync(companyA.OwnerClient, null), "1010").GetProperty("accountId").GetGuid();
 
-        var attempt = await companyB.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(Guid.Empty, "2026-01-01", AccountLine(cashAccountOfA, 100, 0)));
+        var attempt = await companyB.OwnerClient.PutAsJsonAsync(OpeningBalancesUrl, Save(null, "2026-01-01", AccountLine(cashAccountOfA, 100, 0)));
         Assert.Equal(HttpStatusCode.BadRequest, attempt.StatusCode);
         Assert.Equal(0, await NetBalanceOfAccountAsync(companyA.CompanyId, cashAccountOfA));
     }
@@ -217,6 +217,6 @@ public class OpeningBalanceApiTests(ApiTestEnvironment environment)
     public async Task A_platform_administrator_is_refused_on_opening_balances()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        Assert.Equal(HttpStatusCode.Forbidden, (await scenario.PlatformClient.GetAsync(SheetUrl(Guid.Empty))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await scenario.PlatformClient.GetAsync(SheetUrl(null))).StatusCode);
     }
 }

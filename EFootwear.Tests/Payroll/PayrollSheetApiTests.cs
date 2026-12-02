@@ -217,12 +217,12 @@ public class PayrollSheetApiTests(ApiTestEnvironment environment)
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
 
         var farFuture = await scenario.OwnerClient.PostAsJsonAsync(PrepareSheetUrl, new { storeId = scenario.FirstStoreId, month = "2301-01-01" });
-        var headOffice = await scenario.OwnerClient.PostAsJsonAsync(PrepareSheetUrl, new { storeId = Guid.Empty, month = SalaryMonth });
+        var noStore = await scenario.OwnerClient.PostAsJsonAsync(PrepareSheetUrl, new { storeId = Guid.Empty, month = SalaryMonth });
         // Any day of the month is accepted and moved to the first.
         var midMonth = await PrepareSheetAsync(scenario.OwnerClient, scenario.FirstStoreId, "2026-10-17");
 
         Assert.Equal(HttpStatusCode.BadRequest, farFuture.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, headOffice.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, noStore.StatusCode);
         Assert.Equal(SalaryMonth, midMonth.GetProperty("periodMonth").GetString());
     }
 
@@ -292,21 +292,21 @@ public class PayrollSheetApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task A_store_limited_user_cannot_approve_or_pay_because_both_post_to_the_head_office_even_with_every_permission()
+    public async Task A_store_limited_user_cannot_approve_or_pay_because_both_post_to_the_company_even_with_every_permission()
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
-        var staffId = await CreateStaffAsync(environment, scenario, "Head Office Rule Staff", scenario.FirstStoreId, 20_000);
+        var staffId = await CreateStaffAsync(environment, scenario, "Company Rule Staff", scenario.FirstStoreId, 20_000);
         var draft = await PrepareSheetAsync(scenario.OwnerClient, scenario.FirstStoreId);
         var storeManager = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [scenario.FirstStoreId], SalaryPermissionCodes);
 
         var approve = await storeManager.PostAsync(ApproveSheetUrl(draft.GetProperty("runId").GetGuid()), null);
         Assert.Equal(HttpStatusCode.Forbidden, approve.StatusCode);
-        Assert.Contains("head office", (await TestScenarioBuilder.ReadProblemAsync(approve)).GetProperty("detail").GetString());
+        Assert.Contains("company itself", (await TestScenarioBuilder.ReadProblemAsync(approve)).GetProperty("detail").GetString());
 
         var approved = await ApproveSheetAsync(scenario.OwnerClient, draft.GetProperty("runId").GetGuid());
         var pay = await storeManager.PostAsJsonAsync(LinePaymentsUrl(LineIdOf(approved, staffId)), PaymentBody(1_000));
         Assert.Equal(HttpStatusCode.Forbidden, pay.StatusCode);
-        Assert.Contains("head office", (await TestScenarioBuilder.ReadProblemAsync(pay)).GetProperty("detail").GetString());
+        Assert.Contains("company itself", (await TestScenarioBuilder.ReadProblemAsync(pay)).GetProperty("detail").GetString());
         Assert.Equal(0, await SalaryPaymentCountAsync(environment, scenario.CompanyId, LineIdOf(approved, staffId)));
     }
 

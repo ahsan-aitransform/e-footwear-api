@@ -147,7 +147,6 @@ public sealed class ChartOfAccountsRepository(DatabaseSession databaseSession, I
             MainTypeCode = mainTypeCode,
             GroupCode = groupCode,
             Name = title,
-            StoreId = AccountingScope.HeadOfficeStoreId,
             CreatedBy = createdBy,
         };
         databaseContext.GeneralLedgerAccounts.Add(account);

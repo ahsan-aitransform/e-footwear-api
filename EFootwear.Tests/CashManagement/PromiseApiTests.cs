@@ -87,7 +87,7 @@ public class PromiseApiTests(ApiTestEnvironment environment)
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PostAsJsonAsync(PromisesUrl, NewPromise(scenario.FirstStoreId, customerId, 100, dueDate: "2026-11-01"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PostAsJsonAsync(PromisesUrl, NewPromise(scenario.FirstStoreId, vendorOnlyId, 100))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PostAsJsonAsync(PromisesUrl, NewPromise(scenario.FirstStoreId, Guid.NewGuid(), 100))).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PostAsJsonAsync(PromisesUrl, NewPromise(Guid.Empty, customerId, 100))).StatusCode);   // the head office is not a selling store
+        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.PostAsJsonAsync(PromisesUrl, NewPromise(Guid.Empty, customerId, 100))).StatusCode);   // an empty store id is not a selling store
     }
 
     [Fact]

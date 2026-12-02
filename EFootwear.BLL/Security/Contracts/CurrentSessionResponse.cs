@@ -5,7 +5,7 @@ namespace EFootwear.BLL.Security.Contracts;
 /// <paramref name="Audience"/> is a <see cref="SessionAudienceCodes"/> value. For a platform administrator the company,
 /// user and permission fields are empty. For the company owner <paramref name="GrantedPermissionCodes"/> lists every
 /// permission of the catalog. <paramref name="AccessibleStoreIds"/> are the stores the person may work in (all stores
-/// of the company, head office included, when <paramref name="HasAccessToAllStores"/> is true).
+/// of the company, when <paramref name="HasAccessToAllStores"/> is true).
 /// </summary>
 public sealed record CurrentSessionResponse(
     string Audience,

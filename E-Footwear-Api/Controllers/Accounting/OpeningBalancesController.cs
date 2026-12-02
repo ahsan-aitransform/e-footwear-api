@@ -19,7 +19,7 @@ public sealed class OpeningBalancesController(OpeningBalanceService openingBalan
 {
     [HttpGet]
     [RequirePermission(PermissionCodes.Settings.OpeningBalance.View)]
-    public async Task<ActionResult<OpeningBalanceSheetResponse>> GetSheet([FromQuery] Guid storeId, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<OpeningBalanceSheetResponse>> GetSheet([FromQuery] Guid? storeId, CancellationToken cancellationToken) =>
         Ok(await openingBalanceService.GetSheetAsync(storeId, cancellationToken));
 
     [HttpPut]

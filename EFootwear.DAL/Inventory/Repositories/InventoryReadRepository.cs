@@ -15,19 +15,16 @@ namespace EFootwear.DAL.Inventory.Repositories;
 /// </summary>
 public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IInventoryReadRepository
 {
-    private const string HeadOfficeStoreId = "00000000-0000-0000-0000-000000000000";
-
     // ------------------------------------------------------------------ lookups
 
     public async Task<IReadOnlyList<InventoryStoreResponse>> ListStoresAsync(CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
-        var headOfficeId = Guid.Parse(HeadOfficeStoreId);
         var rows = await databaseContext.Database.SqlQuery<StoreRow>($"""
             select s.id as "Id", s.code as "Code", s.name as "Name"
               from core.stores s
-             where s.company_id = {companyId} and s.is_active and s.id <> {headOfficeId}
+             where s.company_id = {companyId} and s.is_active
              order by s.name
             """).ToListAsync(cancellationToken);
         return rows.Select(row => new InventoryStoreResponse(row.Id, row.Code, row.Name, currentUser.CanAccessStore(row.Id))).ToList();

@@ -91,7 +91,7 @@ public class UserCreationRulesTests
     }
 
     [Fact]
-    public void Store_staff_need_a_store_and_never_head_office()
+    public void Store_staff_need_a_real_store()
     {
         AssertErrorKind(ErrorKind.Validation, () => UserCreationRules.EnsureCanCreate(CompanyOwner(), RoleCodes.CashierSalesman, []));
         AssertErrorKind(ErrorKind.Validation, () => UserCreationRules.EnsureCanCreate(

@@ -1,9 +1,9 @@
 namespace EFootwear.BLL.Catalogue.Abstractions;
 
-/// <summary>A price history line to append. StoreId is the nil uuid for the company list price.</summary>
+/// <summary>A price history line to append. StoreId is empty for the company list price.</summary>
 public sealed record PriceEventWriteData(
     Guid VariantId,
-    Guid StoreId,
+    Guid? StoreId,
     string PriceType,
     long? OldPrice,
     long NewPrice,

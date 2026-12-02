@@ -170,7 +170,7 @@ public class ChartOfAccountsApiTests(ApiTestEnvironment environment)
         var openingUrl = TestScenarioBuilder.Url(ApiRoutes.OpeningBalances.Root);
         var save = await scenario.OwnerClient.PutAsJsonAsync(openingUrl, new
         {
-            storeId = Guid.Empty,
+            storeId = (Guid?)null,
             entryDate = "2026-01-01",
             lines = new[] { new { accountId = (Guid?)accountId, debitAmount = 500L, creditAmount = 0L } },
         });

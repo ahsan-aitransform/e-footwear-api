@@ -2,7 +2,6 @@ using EFootwear.BLL.Abstractions;
 using EFootwear.BLL.Accounting.Abstractions;
 using EFootwear.BLL.Accounting.Contracts;
 using EFootwear.DAL.Persistence;
-using EFootwear.Domain.Accounting;
 using EFootwear.Domain.Contacts;
 using Microsoft.EntityFrameworkCore;
 
@@ -15,7 +14,7 @@ namespace EFootwear.DAL.Accounting.Repositories;
 /// </summary>
 public sealed class OpeningBalanceRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IOpeningBalanceRepository
 {
-    public async Task<IReadOnlyList<OpeningBalanceRowResponse>> ListRowsAsync(Guid storeId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<OpeningBalanceRowResponse>> ListRowsAsync(Guid? storeId, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
@@ -29,16 +28,16 @@ public sealed class OpeningBalanceRepository(DatabaseSession databaseSession, IC
               from acct.accounts a
               left join acct.v_live_opening_balances v
                      on v.company_id = a.company_id and v.account_id = a.id and v.customer_id is null and v.vendor_id is null and v.staff_id is null
-             where a.company_id = {companyId} and a.store_id = {storeId}
+             where a.company_id = {companyId} and a.store_id is not distinct from cast({storeId} as uuid)
                and a.is_active and a.is_postable and not a.is_subledger_control
                and coalesce(a.system_role, '') not in ('STOCK', 'TRANSIT', 'OPENING_EQUITY')
              order by a.code
             """).ToListAsync(cancellationToken);
 
         var rows = accountRows.Select(ToResponse).ToList();
-        if (storeId != AccountingScope.HeadOfficeStoreId) return rows;
+        if (storeId is not null) return rows;
 
-        // Vendors and staff are company-wide, so their opening balances are listed with the head office. Customers get no credit and are not listed.
+        // Vendors and staff are company-wide, so their opening balances are listed with the company's own accounts. Customers get no credit and are not listed.
         var contactRows = await databaseContext.Database.SqlQuery<OpeningRow>($"""
             select * from (
                 select cast(null as uuid) as "AccountId", cast(null as uuid) as "CustomerId", p.id as "VendorId", cast(null as uuid) as "StaffId",
@@ -62,7 +61,7 @@ public sealed class OpeningBalanceRepository(DatabaseSession databaseSession, IC
         return rows;
     }
 
-    public async Task PostAsync(Guid? accountId, ContactReference? contact, Guid storeId, long debitAmount, long creditAmount, DateOnly entryDate,
+    public async Task PostAsync(Guid? accountId, ContactReference? contact, Guid? storeId, long debitAmount, long creditAmount, DateOnly entryDate,
                                 CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);

@@ -8,7 +8,6 @@ namespace EFootwear.Tests.Contacts;
 /// <summary>Builders and database helpers shared by the customer, vendor, staff, ledger, promise, cash and opening-balance tests.</summary>
 public static class ContactTestHelpers
 {
-    public static readonly Guid HeadOfficeStoreId = Guid.Empty;
     public static readonly string CustomersUrl = TestScenarioBuilder.Url(ApiRoutes.Customers.Root);
     public static readonly string VendorsUrl = TestScenarioBuilder.Url(ApiRoutes.Vendors.Root);
     public static readonly string StaffMembersUrl = TestScenarioBuilder.Url(ApiRoutes.StaffMembers.Root);
@@ -84,14 +83,14 @@ public static class ContactTestHelpers
         await environment.Database.ExecuteAsOwnerAsync("""
             with entry as (
                 insert into acct.journal_entries (company_id, entry_date, store_id, source_type, description)
-                values ($1, $2, '00000000-0000-0000-0000-000000000000'::uuid, 'TEST_ENTRY', 'Test ledger entry')
+                values ($1, $2, null, 'TEST_ENTRY', 'Test ledger entry')
                 returning id)
             insert into acct.journal_lines (company_id, entry_id, entry_date, line_no, store_id, account_id, customer_id, vendor_id, staff_id, debit, credit, description)
-            select $1, entry.id, $2, 1, '00000000-0000-0000-0000-000000000000'::uuid, acct.role_account($1, 'SUBLEDGER_CONTROL'),
+            select $1, entry.id, $2, 1, null::uuid, acct.role_account($1, 'SUBLEDGER_CONTROL'),
                    case when $6::text = 'CUSTOMER' then $3::uuid end, case when $6::text = 'VENDOR' then $3::uuid end, case when $6::text = 'STAFF' then $3::uuid end,
                    $4, $5, 'Contact line' from entry
             union all
-            select $1, entry.id, $2, 2, '00000000-0000-0000-0000-000000000000'::uuid, acct.role_account($1, 'SALES'), null::uuid, null::uuid, null::uuid, $5, $4, 'Balancing line' from entry
+            select $1, entry.id, $2, 2, null::uuid, acct.role_account($1, 'SALES'), null::uuid, null::uuid, null::uuid, $5, $4, 'Balancing line' from entry
             """, companyId, entryDate, contactId, debit, credit, kindCode);
 
     public static async Task<long> JournalDifferenceAsync(ApiTestEnvironment environment, Guid companyId) =>

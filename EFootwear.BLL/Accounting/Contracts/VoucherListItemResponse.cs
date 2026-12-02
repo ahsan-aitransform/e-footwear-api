@@ -3,8 +3,8 @@ namespace EFootwear.BLL.Accounting.Contracts;
 /// <summary>One row of the voucher list and of the printable Voucher Report.</summary>
 public sealed record VoucherListItemResponse(
     Guid Id,
-    Guid StoreId,
-    string StoreName,
+    Guid? StoreId,
+    string? StoreName,
     string VoucherTypeCode,
     long VoucherNumber,
     DateOnly VoucherDate,

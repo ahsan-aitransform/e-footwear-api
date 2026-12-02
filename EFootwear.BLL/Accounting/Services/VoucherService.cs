@@ -21,7 +21,7 @@ public sealed class VoucherService(
     IUnitOfWork unitOfWork,
     ILogger<VoucherService> logger)
 {
-    public async Task<VoucherEntryContextResponse> GetEntryContextAsync(string voucherTypeCode, Guid storeId, CancellationToken cancellationToken)
+    public async Task<VoucherEntryContextResponse> GetEntryContextAsync(string voucherTypeCode, Guid? storeId, CancellationToken cancellationToken)
     {
         EnsureVoucherTypeIsValid(voucherTypeCode);
         EnsureStoreAccess(storeId);
@@ -63,12 +63,12 @@ public sealed class VoucherService(
         await voucherRepository.FindByIdAsync(voucherId, cancellationToken)
         ?? throw new DomainException(ErrorKind.NotFound, "The voucher was not found.");
 
-    public async Task<VoucherResponse> GetByNumberAsync(string voucherTypeCode, long voucherNumber, Guid storeId, CancellationToken cancellationToken)
+    public async Task<VoucherResponse> GetByNumberAsync(string voucherTypeCode, long voucherNumber, Guid? storeId, CancellationToken cancellationToken)
     {
         EnsureVoucherTypeIsValid(voucherTypeCode);
         EnsureStoreAccess(storeId);
         var voucherId = await voucherRepository.FindIdByNumberAsync(voucherTypeCode, voucherNumber, storeId, cancellationToken)
-                        ?? throw new DomainException(ErrorKind.NotFound, "No voucher of this type has that number in this store.");
+                        ?? throw new DomainException(ErrorKind.NotFound, "No voucher of this type has that number there.");
         return await GetByIdAsync(voucherId, cancellationToken);
     }
 
@@ -134,11 +134,13 @@ public sealed class VoucherService(
             throw new DomainException(ErrorKind.Validation, "That voucher type does not exist.");
     }
 
-    private void EnsureStoreAccess(Guid storeId)
+    private void EnsureStoreAccess(Guid? storeId)
     {
-        // The head office (nil id) is reachable only by people who may see every store.
-        if (!currentUser.CanAccessStore(storeId))
-            throw new DomainException(ErrorKind.Forbidden, "You do not have access to this store.");
+        // No store means the company itself: only people who may work in every store can use it.
+        if (storeId == Guid.Empty)
+            throw new DomainException(ErrorKind.Validation, "Choose a store, or leave the store empty for the company.");
+        if (storeId is null ? !currentUser.HasAccessToAllStores : !currentUser.CanAccessStore(storeId.Value))
+            throw new DomainException(ErrorKind.Forbidden, storeId is null ? "Only people who may work in every store can use the company records." : "You do not have access to this store.");
     }
 
     private void EnsureFilterIsValid(VoucherSearchFilter filter)

@@ -17,8 +17,8 @@ public sealed class GeneralLedgerAccount : IHasRowVersion
     public string Name { get; set; } = "";
     public Guid? ParentAccountId { get; set; }
 
-    /// <summary>The store that owns the account; the nil id means the head office.</summary>
-    public Guid StoreId { get; set; }
+    /// <summary>The store that owns the account; empty means the account belongs to the company itself.</summary>
+    public Guid? StoreId { get; set; }
 
     public string? SystemRole { get; set; }
     public bool IsPostable { get; set; } = true;

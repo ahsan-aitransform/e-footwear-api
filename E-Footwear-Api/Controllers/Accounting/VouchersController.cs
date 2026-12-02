@@ -25,7 +25,7 @@ public sealed class VouchersController(VoucherService voucherService) : Controll
 
     [HttpGet(ApiRoutes.Vouchers.PaymentEntryContext)]
     [RequirePermission(PermissionCodes.Voucher.PaymentVoucher.Add)]
-    public async Task<ActionResult<VoucherEntryContextResponse>> GetPaymentEntryContext([FromQuery] Guid storeId, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<VoucherEntryContextResponse>> GetPaymentEntryContext([FromQuery] Guid? storeId, CancellationToken cancellationToken) =>
         Ok(await voucherService.GetEntryContextAsync(VoucherTypeCodes.Payment, storeId, cancellationToken));
 
     [HttpGet(ApiRoutes.Vouchers.PaymentTargets)]
@@ -45,7 +45,7 @@ public sealed class VouchersController(VoucherService voucherService) : Controll
 
     [HttpGet(ApiRoutes.Vouchers.ReceiptEntryContext)]
     [RequirePermission(PermissionCodes.Voucher.ReceiptVoucher.Add)]
-    public async Task<ActionResult<VoucherEntryContextResponse>> GetReceiptEntryContext([FromQuery] Guid storeId, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<VoucherEntryContextResponse>> GetReceiptEntryContext([FromQuery] Guid? storeId, CancellationToken cancellationToken) =>
         Ok(await voucherService.GetEntryContextAsync(VoucherTypeCodes.Receipt, storeId, cancellationToken));
 
     [HttpGet(ApiRoutes.Vouchers.ReceiptTargets)]
@@ -65,7 +65,7 @@ public sealed class VouchersController(VoucherService voucherService) : Controll
 
     [HttpGet(ApiRoutes.Vouchers.ExpenseEntryContext)]
     [RequirePermission(PermissionCodes.Voucher.ExpenseVoucher.Add)]
-    public async Task<ActionResult<VoucherEntryContextResponse>> GetExpenseEntryContext([FromQuery] Guid storeId, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<VoucherEntryContextResponse>> GetExpenseEntryContext([FromQuery] Guid? storeId, CancellationToken cancellationToken) =>
         Ok(await voucherService.GetEntryContextAsync(VoucherTypeCodes.Expense, storeId, cancellationToken));
 
     [HttpGet(ApiRoutes.Vouchers.ExpenseTargets)]
@@ -85,7 +85,7 @@ public sealed class VouchersController(VoucherService voucherService) : Controll
 
     [HttpGet(ApiRoutes.Vouchers.JournalEntryContext)]
     [RequirePermission(PermissionCodes.Voucher.JournalVoucher.Add)]
-    public async Task<ActionResult<VoucherEntryContextResponse>> GetJournalEntryContext([FromQuery] Guid storeId, CancellationToken cancellationToken) =>
+    public async Task<ActionResult<VoucherEntryContextResponse>> GetJournalEntryContext([FromQuery] Guid? storeId, CancellationToken cancellationToken) =>
         Ok(await voucherService.GetEntryContextAsync(VoucherTypeCodes.Journal, storeId, cancellationToken));
 
     [HttpGet(ApiRoutes.Vouchers.JournalTargets)]
@@ -112,7 +112,7 @@ public sealed class VouchersController(VoucherService voucherService) : Controll
     [HttpGet(ApiRoutes.Vouchers.ByNumber)]
     [RequirePermission(PermissionCodes.Voucher.ViewVoucher.View)]
     public async Task<ActionResult<VoucherResponse>> GetByNumber(
-        [FromQuery] string voucherTypeCode, [FromQuery] long voucherNumber, [FromQuery] Guid storeId, CancellationToken cancellationToken) =>
+        [FromQuery] string voucherTypeCode, [FromQuery] long voucherNumber, [FromQuery] Guid? storeId, CancellationToken cancellationToken) =>
         Ok(await voucherService.GetByNumberAsync(voucherTypeCode, voucherNumber, storeId, cancellationToken));
 
     [HttpGet(ApiRoutes.Vouchers.VoucherById)]

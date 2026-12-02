@@ -48,7 +48,7 @@ public class CurrentSessionContractTests(ApiTestEnvironment environment)
 
         var accessibleStoreIds = session.GetProperty("accessibleStoreIds").EnumerateArray().Select(id => id.GetGuid()).ToList();
         Assert.Contains(company.FirstStoreId, accessibleStoreIds);
-        Assert.Contains(Guid.Empty, accessibleStoreIds);   // head office
+        Assert.DoesNotContain(Guid.Empty, accessibleStoreIds);   // there is no head office
 
         var grantedCodes = session.GetProperty("grantedPermissionCodes").EnumerateArray().Select(code => code.GetString()).ToHashSet();
         Assert.Equal(PermissionCatalog.AllPermissionCodes.Count, grantedCodes.Count);

@@ -26,7 +26,7 @@ public sealed class StaffMember : IHasRowVersion
 
     public string PayFrequency { get; set; } = "MONTHLY";
 
-    /// <summary>The store the person works in now (never the head office).</summary>
+    /// <summary>The store the person works in now (always a real store).</summary>
     public Guid CurrentStoreId { get; set; }
 
     public DateOnly? JoinedOn { get; set; }

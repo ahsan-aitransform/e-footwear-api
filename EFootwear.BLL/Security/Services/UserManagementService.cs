@@ -42,7 +42,7 @@ public sealed class UserManagementService(
         var allStores = requestContext.IsPlatformAdministrator
             ? await storeRepository.ListForCompanyAsync(companyId, cancellationToken)
             : await storeRepository.ListAccessibleAsync(cancellationToken);
-        var sellingStores = allStores.Where(store => !store.IsHeadOffice && store.IsActive).ToList();
+        var sellingStores = allStores.Where(store => store.IsActive).ToList();
 
         return new UserCreationOptionsResponse(creatableRoles, sellingStores,
             NeedsStore: creatableRoles.Any(roleCode => roleCode != RoleCodes.CompanyOwner));

@@ -7,7 +7,7 @@ namespace EFootwear.DAL.Platform.Repositories;
 
 /// <summary>
 /// Plans and plan usage. Plans are read with EF Core and written by the database functions platform.create_plan / update_plan
-/// (the application role has no INSERT or UPDATE on platform.plans). Usage counts the company's active stores (head office excluded)
+/// (the application role has no INSERT or UPDATE on platform.plans). Usage counts the company's active stores
 /// and users (deleted users excluded), under the company's row-level security.
 /// </summary>
 public sealed class PlanRepository(DatabaseSession databaseSession) : IPlanRepository
@@ -57,7 +57,7 @@ public sealed class PlanRepository(DatabaseSession databaseSession) : IPlanRepos
         var rows = await databaseContext.Database.SqlQuery<UsageRow>($"""
             select p.code as "PlanCode", p.name as "PlanName", p.max_stores as "MaximumStores", p.max_users as "MaximumUsers",
                    (select count(*) from core.stores s
-                     where s.company_id = c.id and not s.is_head_office and s.is_active)::int as "ActiveStores",
+                     where s.company_id = c.id and s.is_active)::int as "ActiveStores",
                    (select count(*) from sec.users u where u.company_id = c.id and not u.is_deleted)::int as "Users"
               from platform.companies c
               join platform.plans p on p.code = c.plan_code

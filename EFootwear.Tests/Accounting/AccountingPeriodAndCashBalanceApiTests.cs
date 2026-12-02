@@ -124,7 +124,7 @@ public class AccountingPeriodAndCashBalanceApiTests(ApiTestEnvironment environme
         var bank = accounts.Single(account => account.GetProperty("accountCode").GetString() == "1020");
         Assert.Equal("BANK", bank.GetProperty("kindCode").GetString());
         Assert.Equal(5_000, bank.GetProperty("balanceAmount").GetInt64());
-        Assert.Equal(scenario.FirstStoreId, bank.GetProperty("storeId").GetGuid());   // the line's store, although the bank account belongs to the head office
+        Assert.Equal(scenario.FirstStoreId, bank.GetProperty("storeId").GetGuid());   // the line's store, although the bank account belongs to the company
         Assert.Equal(21_000, balances.GetProperty("totalCashAmount").GetInt64());
         Assert.Equal(5_000, balances.GetProperty("totalBankAmount").GetInt64());
 

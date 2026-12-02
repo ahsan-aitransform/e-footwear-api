@@ -14,8 +14,8 @@ public sealed class StoreManagementRepository(DatabaseSession databaseSession) :
         var databaseContext = await GetDatabaseContextAsync(companyId, cancellationToken);
         return await databaseContext.Stores.AsNoTracking()
             .Where(store => store.CompanyId == companyId)
-            .OrderByDescending(store => store.IsHeadOffice).ThenBy(store => store.Code)
-            .Select(store => new StoreDetailResponse(store.Id, store.Code, store.Name, store.IsHeadOffice, store.IsActive,
+            .OrderBy(store => store.Code)
+            .Select(store => new StoreDetailResponse(store.Id, store.Code, store.Name, store.IsActive,
                                                      store.Address, store.Phone, store.RowVersion))
             .ToListAsync(cancellationToken);
     }
@@ -25,7 +25,7 @@ public sealed class StoreManagementRepository(DatabaseSession databaseSession) :
         var databaseContext = await GetDatabaseContextAsync(companyId, cancellationToken);
         return await databaseContext.Stores.AsNoTracking()
             .Where(store => store.CompanyId == companyId && store.Id == storeId)
-            .Select(store => new StoreDetailResponse(store.Id, store.Code, store.Name, store.IsHeadOffice, store.IsActive,
+            .Select(store => new StoreDetailResponse(store.Id, store.Code, store.Name, store.IsActive,
                                                      store.Address, store.Phone, store.RowVersion))
             .SingleOrDefaultAsync(cancellationToken);
     }

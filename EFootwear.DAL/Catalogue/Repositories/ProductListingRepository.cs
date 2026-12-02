@@ -259,7 +259,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             join catalog.variants v on v.company_id = p.company_id and v.product_id = p.id and not v.is_deleted
             join catalog.variant_prices vp on vp.company_id = v.company_id and vp.variant_id = v.id
             {PriceBandSql.Join}
-            join core.stores st on st.company_id = p.company_id and st.id <> '00000000-0000-0000-0000-000000000000'::uuid and st.is_active and core.store_allowed(st.id)
+            join core.stores st on st.company_id = p.company_id and st.is_active and core.store_allowed(st.id)
             left join catalog.store_price_overrides so on so.company_id = v.company_id and so.variant_id = v.id and so.store_id = st.id
             left join inv.stock_balances sb on sb.company_id = v.company_id and sb.variant_id = v.id and sb.store_id = st.id
             left join master.brands b on b.company_id = p.company_id and b.id = p.brand_id

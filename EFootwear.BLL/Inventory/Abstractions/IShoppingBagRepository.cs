@@ -4,7 +4,7 @@ namespace EFootwear.BLL.Inventory.Abstractions;
 
 public interface IShoppingBagRepository
 {
-    /// <summary>Every active store except the head office, with its bags (zero when none were ever added).</summary>
+    /// <summary>Every active store, with its bags (zero when none were ever added).</summary>
     Task<IReadOnlyList<ShoppingBagStockResponse>> ListStockAsync(CancellationToken cancellationToken);
 
     Task<int> GetQuantityOnHandAsync(Guid storeId, CancellationToken cancellationToken);

@@ -11,8 +11,8 @@ public sealed class PriceEvent
     public Guid Id { get; set; }
     public Guid VariantId { get; set; }
 
-    /// <summary>The store the price applies to; the nil uuid means the company list price.</summary>
-    public Guid StoreId { get; set; } = Guid.Empty;
+    /// <summary>The store the price applies to; empty means the company list price.</summary>
+    public Guid? StoreId { get; set; }
 
     public string PriceType { get; set; } = PriceTypeCodes.Sale;
     public long? OldPrice { get; set; }

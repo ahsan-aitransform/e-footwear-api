@@ -35,7 +35,7 @@ public sealed class PriceHistoryRepository(DatabaseSession databaseSession, ICur
                    join variant in databaseContext.ProductVariants.AsNoTracking()
                        on new { priceEvent.CompanyId, Id = priceEvent.VariantId } equals new { variant.CompanyId, variant.Id }
                    join store in databaseContext.Stores.AsNoTracking()
-                       on new { priceEvent.CompanyId, Id = priceEvent.StoreId } equals new { store.CompanyId, store.Id } into storeGroup
+                       on new { priceEvent.CompanyId, Id = priceEvent.StoreId } equals new { store.CompanyId, Id = (Guid?)store.Id } into storeGroup
                    from store in storeGroup.DefaultIfEmpty()
                    join user in databaseContext.CompanyUsers.AsNoTracking()
                        on new { priceEvent.CompanyId, Id = priceEvent.ChangedBy } equals new { user.CompanyId, Id = (Guid?)user.Id } into userGroup
@@ -71,7 +71,7 @@ public sealed class PriceHistoryRepository(DatabaseSession databaseSession, ICur
         if (!isSortFieldAllowed) order.Descending(row => row.ChangedAt);
         order.Ascending(row => row.StoreId).Ascending(row => row.BatchId).Ascending(row => row.Reason).Ascending(row => row.ChangedByName);
         return await changes.ToCursorPageAsync(order, pageRequest, total, row => new PriceHistoryEntryResponse(
-            row.StoreId == Guid.Empty ? null : row.StoreId, row.StoreId == Guid.Empty ? null : row.StoreName,
+            row.StoreId, row.StoreName,
             row.OldPurchaseLowest == row.OldPurchaseHighest ? row.OldPurchaseLowest : null, row.NewPurchaseLowest, row.NewPurchaseHighest,
             row.OldSaleLowest == row.OldSaleHighest ? row.OldSaleLowest : null, row.NewSaleLowest, row.NewSaleHighest,
             row.BatchId, row.Reason, row.ChangedAt, row.ChangedByName), cancellationToken);
@@ -94,7 +94,7 @@ public sealed class PriceHistoryRepository(DatabaseSession databaseSession, ICur
 
     private sealed class PriceHistoryRow
     {
-        public Guid StoreId { get; set; }
+        public Guid? StoreId { get; set; }
         public string? StoreName { get; set; }
         public string PriceType { get; set; } = "";
         public long? OldPrice { get; set; }
@@ -107,7 +107,7 @@ public sealed class PriceHistoryRepository(DatabaseSession databaseSession, ICur
 
     private sealed class PriceChangeRow
     {
-        public Guid StoreId { get; set; }
+        public Guid? StoreId { get; set; }
         public string? StoreName { get; set; }
         public Guid? BatchId { get; set; }
         public string? Reason { get; set; }

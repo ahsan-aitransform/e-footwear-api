@@ -30,13 +30,14 @@ public class StoreManagementApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task The_list_shows_the_head_office_first_and_a_store_can_be_created_and_edited()
+    public async Task The_list_shows_only_real_stores_and_a_store_can_be_created_and_edited()
     {
         var scenario = await SettingsScenario.CreateAsync(environment);
 
         var stores = await (await scenario.OwnerClient.GetAsync(ListUrl)).ReadSuccessJsonAsync();
-        Assert.True(stores[0].GetProperty("isHeadOffice").GetBoolean());
-        Assert.Equal("S1", stores[1].GetProperty("code").GetString());
+        Assert.Single(stores.EnumerateArray());   // there is no head office: what belongs to the company has no store
+        Assert.Equal("S1", stores[0].GetProperty("code").GetString());
+        Assert.False(stores[0].TryGetProperty("isHeadOffice", out _));
 
         var created = await scenario.OwnerClient.PostAsJsonAsync(ListUrl, new { code = "LAH-1", name = "Lahore Mall", address = "Mall Road", phone = "042-1" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
@@ -58,7 +59,7 @@ public class StoreManagementApiTests(ApiTestEnvironment environment)
         await stale.AssertProblemAsync(HttpStatusCode.Conflict, "CONCURRENT_UPDATE");
 
         var usage = await (await scenario.OwnerClient.GetAsync(SettingsUrls.StoreManagement(ApiRoutes.StoreManagement.PlanUsage))).ReadSuccessJsonAsync();
-        Assert.Equal(2, usage.GetProperty("activeStores").GetInt32());
+        Assert.Equal(2, usage.GetProperty("activeStores").GetInt32());   // S1 and the one created here
     }
 
     [Fact]
@@ -75,15 +76,9 @@ public class StoreManagementApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task A_store_can_be_deactivated_and_reactivated_but_the_head_office_cannot()
+    public async Task A_store_can_be_deactivated_and_reactivated()
     {
         var scenario = await SettingsScenario.CreateAsync(environment);
-        var headOffice = (await (await scenario.OwnerClient.GetAsync(ListUrl)).ReadSuccessJsonAsync())[0].GetProperty("id").GetGuid();
-
-        await (await scenario.OwnerClient.PostAsync(
-            SettingsUrls.StoreManagementDetail(ApiRoutes.StoreManagement.Deactivate, headOffice), null))
-            .AssertProblemAsync(HttpStatusCode.BadRequest, "VALIDATION_FAILED");
-
         var deactivate = await scenario.OwnerClient.PostAsync(
             SettingsUrls.StoreManagementDetail(ApiRoutes.StoreManagement.Deactivate, scenario.Company.FirstStoreId), null);
         Assert.Equal(HttpStatusCode.NoContent, deactivate.StatusCode);
