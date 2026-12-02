@@ -266,16 +266,13 @@ public static class ApiRoutes
         public const string Void = "{voucherId:guid}/void";
     }
 
-    /// <summary>Account Ledger, Account Balance, Trial Balance, Detailed Trial Balance and General Journal (docx 8.1 to 8.4, 8.28).</summary>
-    public static class AccountReports
+    /// <summary>Sales Summary, Sales by Product and Stock Position.</summary>
+    public static class BusinessReports
     {
-        public const string Root = VersionPrefix + "/account-reports";
-        public const string Accounts = "accounts";
-        public const string BalanceTypes = "balance-types";
-        public const string Ledger = "ledger";
-        public const string Balances = "balances";
-        public const string TrialBalance = "trial-balance";
-        public const string GeneralJournal = "general-journal";
+        public const string Root = VersionPrefix + "/business-reports";
+        public const string SalesSummary = "sales-summary";
+        public const string SalesByProduct = "sales-by-product";
+        public const string StockPosition = "stock-position";
     }
 
     /// <summary>Closing and reopening months of the books (Part 15).</summary>
@@ -529,7 +526,6 @@ public static class ApiRoutes
 
         public const string StockAdjustmentReport = "reports/stock-adjustments";
         public const string StockTransferReport = "reports/stock-transfers";
-        public const string StockAuditReport = "reports/stock-audits";
         public const string ProductClaimReport = "reports/product-claims";
 
         public const string ShoppingBagStock = "shopping-bags/stock";

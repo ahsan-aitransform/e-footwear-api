@@ -518,27 +518,6 @@ public static class PermissionCodes
     /// <summary>Reports</summary>
     public static class Reports
     {
-        /// <summary>Account Ledger</summary>
-        public static class AccountLedger
-        {
-            public const string View = "REPORTS.ACCOUNT_LEDGER.VIEW";
-            public const string Print = "REPORTS.ACCOUNT_LEDGER.PRINT";
-            public const string Export = "REPORTS.ACCOUNT_LEDGER.EXPORT";
-        }
-        /// <summary>Account Balance</summary>
-        public static class AccountBalance
-        {
-            public const string View = "REPORTS.ACCOUNT_BALANCE.VIEW";
-            public const string Print = "REPORTS.ACCOUNT_BALANCE.PRINT";
-            public const string Export = "REPORTS.ACCOUNT_BALANCE.EXPORT";
-        }
-        /// <summary>Trial Balance</summary>
-        public static class TrialBalance
-        {
-            public const string View = "REPORTS.TRIAL_BALANCE.VIEW";
-            public const string Print = "REPORTS.TRIAL_BALANCE.PRINT";
-            public const string Export = "REPORTS.TRIAL_BALANCE.EXPORT";
-        }
         /// <summary>Purchase Report</summary>
         public static class PurchaseReport
         {
@@ -665,13 +644,6 @@ public static class PermissionCodes
             public const string Print = "REPORTS.STOCK_TURN_REPORT.PRINT";
             public const string Export = "REPORTS.STOCK_TURN_REPORT.EXPORT";
         }
-        /// <summary>Stock Audit Report</summary>
-        public static class StockAuditReport
-        {
-            public const string View = "REPORTS.STOCK_AUDIT_REPORT.VIEW";
-            public const string Print = "REPORTS.STOCK_AUDIT_REPORT.PRINT";
-            public const string Export = "REPORTS.STOCK_AUDIT_REPORT.EXPORT";
-        }
         /// <summary>Sale and Stock Report</summary>
         public static class SaleAndStockReport
         {
@@ -692,13 +664,6 @@ public static class PermissionCodes
             public const string View = "REPORTS.DEAD_ITEMS_REPORT.VIEW";
             public const string Print = "REPORTS.DEAD_ITEMS_REPORT.PRINT";
             public const string Export = "REPORTS.DEAD_ITEMS_REPORT.EXPORT";
-        }
-        /// <summary>General Journal</summary>
-        public static class GeneralJournal
-        {
-            public const string View = "REPORTS.GENERAL_JOURNAL.VIEW";
-            public const string Print = "REPORTS.GENERAL_JOURNAL.PRINT";
-            public const string Export = "REPORTS.GENERAL_JOURNAL.EXPORT";
         }
         /// <summary>Business Report</summary>
         public static class BusinessReport

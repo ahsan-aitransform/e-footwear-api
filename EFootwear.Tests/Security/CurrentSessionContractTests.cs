@@ -130,9 +130,10 @@ public class CurrentSessionContractTests(ApiTestEnvironment environment)
 
         var module = modules.Single(candidate => candidate.GetProperty("moduleCode").GetString() == "REPORTS");
         Assert.Equal(["displayName", "moduleCode", "screens"], module.EnumerateObject().Select(property => property.Name).Order().ToArray());
-        var screen = module.GetProperty("screens").EnumerateArray().Single(candidate => candidate.GetProperty("screenCode").GetString() == "ACCOUNT_LEDGER");
+        var settingsModule = modules.Single(candidate => candidate.GetProperty("moduleCode").GetString() == "SETTINGS");
+        var screen = settingsModule.GetProperty("screens").EnumerateArray().Single(candidate => candidate.GetProperty("screenCode").GetString() == "GL_ACCOUNTS");
         Assert.Equal(["actions", "displayName", "screenCode", "subGroupCode"], screen.EnumerateObject().Select(property => property.Name).Order().ToArray());
-        Assert.Equal("ACCOUNT_REPORTS", screen.GetProperty("subGroupCode").GetString());
+        Assert.Equal("GL_ACCOUNT", screen.GetProperty("subGroupCode").GetString());
         var action = screen.GetProperty("actions").EnumerateArray().First();
         Assert.Equal(["actionCode", "displayName", "isOwnerOnly", "permissionCode"], action.EnumerateObject().Select(property => property.Name).Order().ToArray());
 

@@ -21,7 +21,6 @@ public class OwnerOnlyPermissionsTests
     [InlineData("PROMOTIONS.PROMOTION_CONFLICT_RESOLUTION.APPROVE")]
     [InlineData("INVOICE.STOCK_AUDIT.APPROVE")]
     [InlineData("INVOICE.VIEW_INVOICES.EXPORT")]
-    [InlineData("REPORTS.TRIAL_BALANCE.EXPORT")]
     [InlineData("PRODUCTS.PRICE_BANDS.EXPORT")]
     public void An_owner_only_permission_cannot_be_granted(string permissionCode)
     {

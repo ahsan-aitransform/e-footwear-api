@@ -1,0 +1,163 @@
+using System.Net;
+using System.Text.Json;
+using E_Footwear_Api.Routing;
+using EFootwear.Domain.Security;
+using EFootwear.Domain.Security.Permissions;
+using EFootwear.Tests.Catalogue;
+using EFootwear.Tests.Infrastructure;
+using EFootwear.Tests.MasterData;
+using static EFootwear.Tests.Sales.SalesTestHelpers;
+
+namespace EFootwear.Tests.Reports;
+
+/// <summary>
+/// Sales Summary, Sales by Product and Stock Position. The figures are sums of the posted sale documents and of the stock balances, so each test
+/// compares the report with what the tables hold.
+/// </summary>
+[Collection(ApiIntegrationCollection.Name)]
+public class BusinessReportApiTests(ApiTestEnvironment environment)
+{
+    private static readonly string ReportsUrl = TestScenarioBuilder.Url(ApiRoutes.BusinessReports.Root);
+    private const string WholeRange = "fromDate=2020-01-01&toDate=2099-12-31";
+
+    private static async Task<JsonElement> GetAsync(HttpClient client, string relativeUrl) =>
+        await OwnerCompanyScenario.ReadJsonAsync(await client.GetAsync($"{ReportsUrl}/{relativeUrl}"));
+
+    /// <summary>Two products: A sells 2 of 10 at 1,000 and B sells 1 of 5 at 500, each as its own cash sale.</summary>
+    private async Task<(OwnerCompanyScenario Scenario, StockedItem A, StockedItem B)> ShopWithSalesAsync()
+    {
+        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
+        var lookups = await CatalogueTestHelpers.CreateLookupsAsync(scenario.OwnerClient);
+        var a = await CreateStockedItemAsync(environment, scenario, lookups, "Gents Sandal", 1_000, 10);
+        var b = await CreateStockedItemAsync(environment, scenario, lookups, "Kids Shoe", 500, 5);
+        await PostSimpleCashSaleAsync(environment, scenario, a, 2);
+        await PostSimpleCashSaleAsync(environment, scenario, b, 1);
+        return (scenario, a, b);
+    }
+
+    [Fact]
+    public async Task The_sales_summary_adds_the_posted_sales_of_each_period_and_store()
+    {
+        var (scenario, _, _) = await ShopWithSalesAsync();
+        var cost = await environment.Database.QueryScalarAsOwnerAsync<long>(
+            "select coalesce(sum(cost_amount), 0)::bigint from sales.invoices where company_id = $1", scenario.CompanyId);
+
+        var byDay = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.SalesSummary}?{WholeRange}&groupBy=DAY");
+        var rows = byDay.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal("DAY", byDay.GetProperty("groupByCode").GetString());
+        Assert.Equal(2_500, rows.Sum(row => row.GetProperty("netSalesAmount").GetInt64()));
+        Assert.Equal(2_500, rows.Sum(row => row.GetProperty("grossAmount").GetInt64()));
+        Assert.Equal(2, rows.Sum(row => row.GetProperty("invoiceCount").GetInt64()));
+        Assert.Equal(cost, rows.Sum(row => row.GetProperty("costAmount").GetInt64()));
+        Assert.All(rows, row => Assert.Equal(scenario.FirstStoreId, row.GetProperty("storeId").GetGuid()));
+
+        // a month holds the days of that month: the same totals in one row per store
+        var byMonth = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.SalesSummary}?{WholeRange}&groupBy=month&storeId={scenario.FirstStoreId}");
+        var monthRows = byMonth.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal("MONTH", byMonth.GetProperty("groupByCode").GetString());
+        Assert.Equal(2_500, monthRows.Sum(row => row.GetProperty("netSalesAmount").GetInt64()));
+        Assert.All(monthRows, row => Assert.Equal(1, DateOnly.Parse(row.GetProperty("periodStart").GetString()!).Day));
+
+        // nothing was sold in that time
+        var past = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.SalesSummary}?fromDate=2020-01-01&toDate=2020-01-31");
+        Assert.Empty(past.GetProperty("rows").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task The_sales_summary_validates_its_filters_and_stays_in_the_callers_stores()
+    {
+        var (scenario, _, _) = await ShopWithSalesAsync();
+        var secondStoreId = await scenario.CreateStoreAsync("S2");
+        var secondStoreManager = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [secondStoreId], PermissionCodes.Reports.SaleReport.View);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync(
+            $"{ReportsUrl}/{ApiRoutes.BusinessReports.SalesSummary}?{WholeRange}&groupBy=YEAR")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync(
+            $"{ReportsUrl}/{ApiRoutes.BusinessReports.SalesSummary}?fromDate=2026-12-01&toDate=2026-11-01")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await secondStoreManager.GetAsync(
+            $"{ReportsUrl}/{ApiRoutes.BusinessReports.SalesSummary}?{WholeRange}&storeId={scenario.FirstStoreId}")).StatusCode);
+
+        // without a store, row-level security leaves only the store's own sales: none
+        var ownView = await OwnerCompanyScenario.ReadJsonAsync(await secondStoreManager.GetAsync(
+            $"{ReportsUrl}/{ApiRoutes.BusinessReports.SalesSummary}?{WholeRange}"));
+        Assert.Empty(ownView.GetProperty("rows").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task Sales_by_product_ranks_the_products_by_net_sales_and_lists_the_top_ones_over_all_stores()
+    {
+        var (scenario, a, b) = await ShopWithSalesAsync();
+
+        var report = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.SalesByProduct}?{WholeRange}");
+        var rows = report.GetProperty("rows").EnumerateArray().ToList();
+        Assert.False(report.GetProperty("isTruncated").GetBoolean());
+        Assert.Equal([a.ProductId, b.ProductId], rows.Select(row => row.GetProperty("productId").GetGuid()));
+        Assert.Equal(2_000, rows[0].GetProperty("netSalesAmount").GetInt64());
+        Assert.Equal(2, rows[0].GetProperty("quantitySold").GetDecimal());
+        Assert.Equal(0, rows[0].GetProperty("quantityReturned").GetDecimal());
+        Assert.Equal(500, rows[1].GetProperty("netSalesAmount").GetInt64());
+
+        var top = report.GetProperty("topProducts").EnumerateArray().ToList();
+        Assert.Equal([a.ProductId, b.ProductId], top.Select(row => row.GetProperty("productId").GetGuid()));
+        Assert.Equal(2, top[0].GetProperty("netQuantity").GetDecimal());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync(
+            $"{ReportsUrl}/{ApiRoutes.BusinessReports.SalesByProduct}?fromDate=2026-12-01&toDate=2026-11-01")).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_stock_position_values_the_stock_at_cost_and_at_the_sale_price_by_group()
+    {
+        var (scenario, a, b) = await ShopWithSalesAsync();
+        var costValue = await environment.Database.QueryScalarAsOwnerAsync<long>(
+            "select coalesce(round(sum(qty_on_hand * avg_cost)), 0)::bigint from inv.stock_balances where company_id = $1", scenario.CompanyId);
+
+        var byStore = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.StockPosition}?groupBy=STORE");
+        var storeRow = byStore.GetProperty("rows").EnumerateArray().Single();
+        Assert.Equal(scenario.FirstStoreId, storeRow.GetProperty("storeId").GetGuid());
+        Assert.Equal(12, storeRow.GetProperty("pieceCount").GetDecimal());                 // 8 of A and 4 of B are left
+        Assert.Equal(costValue, storeRow.GetProperty("costValueAmount").GetInt64());
+        Assert.Equal(10_000, storeRow.GetProperty("saleValueAmount").GetInt64());          // 8 x 1,000 + 4 x 500
+
+        var byProduct = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.StockPosition}?groupBy=product&storeId={scenario.FirstStoreId}");
+        var productRows = byProduct.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal("PRODUCT", byProduct.GetProperty("groupByCode").GetString());
+        Assert.Equal(["Gents Sandal", "Kids Shoe"], productRows.Select(row => row.GetProperty("groupName").GetString()));
+        Assert.Equal(8_000, productRows[0].GetProperty("saleValueAmount").GetInt64());
+        Assert.Equal(a.ProductId.ToString(), productRows[0].GetProperty("groupKey").GetString());
+
+        // a group that no product belongs to leaves nothing; an unknown group is refused
+        var otherCategory = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.StockPosition}?categoryId={Guid.NewGuid()}");
+        Assert.Empty(otherCategory.GetProperty("rows").EnumerateArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync(
+            $"{ReportsUrl}/{ApiRoutes.BusinessReports.StockPosition}?groupBy=COLOUR")).StatusCode);
+        _ = b;
+    }
+
+    [Fact]
+    public async Task Every_business_report_needs_its_own_screen_permission()
+    {
+        var (scenario, _, _) = await ShopWithSalesAsync();
+        var summaryUrl = $"{ReportsUrl}/{ApiRoutes.BusinessReports.SalesSummary}?{WholeRange}";
+        var productUrl = $"{ReportsUrl}/{ApiRoutes.BusinessReports.SalesByProduct}?{WholeRange}";
+        var stockUrl = $"{ReportsUrl}/{ApiRoutes.BusinessReports.StockPosition}";
+
+        var nothing = await scenario.SignInManagerWithPermissionsAsync();
+        foreach (var url in new[] { summaryUrl, productUrl, stockUrl })
+            Assert.Equal(HttpStatusCode.Forbidden, (await nothing.GetAsync(url)).StatusCode);
+
+        var summaryOnly = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Reports.SaleReport.View);
+        Assert.Equal(HttpStatusCode.OK, (await summaryOnly.GetAsync(summaryUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await summaryOnly.GetAsync(productUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await summaryOnly.GetAsync(stockUrl)).StatusCode);
+
+        var productOnly = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Reports.ProductPerformanceByStoreReport.View);
+        Assert.Equal(HttpStatusCode.OK, (await productOnly.GetAsync(productUrl)).StatusCode);
+
+        var stockOnly = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Reports.StockValueReport.View);
+        Assert.Equal(HttpStatusCode.OK, (await stockOnly.GetAsync(stockUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await stockOnly.GetAsync(summaryUrl)).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await scenario.PlatformClient.GetAsync(summaryUrl)).StatusCode);
+    }
+}

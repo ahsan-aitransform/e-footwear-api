@@ -80,9 +80,6 @@ public partial class PermissionCatalogTests
             Assert.Contains(moduleCode, moduleCodes);
 
         var reports = PermissionCatalog.Modules.Single(module => module.ModuleCode == "REPORTS");
-        Assert.Equal(["ACCOUNT_LEDGER", "ACCOUNT_BALANCE", "TRIAL_BALANCE"],
-            reports.Screens.Where(screen => screen.SubGroupCode == "ACCOUNT_REPORTS").Select(screen => screen.ScreenCode));
-
         var settings = PermissionCatalog.Modules.Single(module => module.ModuleCode == "SETTINGS");
         Assert.Equal(["GL_ACCOUNTS", "NEW_SECOND_LEVEL", "VIEW_SECOND_LEVEL"],
             settings.Screens.Where(screen => screen.SubGroupCode == "GL_ACCOUNT").Select(screen => screen.ScreenCode));

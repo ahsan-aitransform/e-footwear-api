@@ -27,19 +27,6 @@ public sealed class StockAuditsController(StockAuditService stockAuditService) :
     public async Task<ActionResult<StockAuditResponse>> Get(Guid auditId, [FromQuery] bool includeUnscannedItems, CancellationToken cancellationToken) =>
         Ok(await stockAuditService.GetAsync(auditId, includeUnscannedItems, cancellationToken));
 
-    /// <summary>The same comparison as the audit screen, under the report's own permission.</summary>
-    [HttpGet(ApiRoutes.Inventory.StockAuditReport + "/{auditId:guid}")]
-    [RequirePermission(PermissionCodes.Reports.StockAuditReport.View)]
-    public async Task<ActionResult<StockAuditResponse>> GetReport(Guid auditId, [FromQuery] bool includeUnscannedItems, CancellationToken cancellationToken) =>
-        Ok(await stockAuditService.GetAsync(auditId, includeUnscannedItems, cancellationToken));
-
-    [HttpGet(ApiRoutes.Inventory.StockAuditReport)]
-    [RequirePermission(PermissionCodes.Reports.StockAuditReport.View)]
-    public async Task<ActionResult<PagedResult<StockAuditListItemResponse>>> SearchForReport(
-        [FromQuery] StockAuditSearchFilter filter, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime, [FromQuery] PageQuery pageQuery,
-        CancellationToken cancellationToken) =>
-        Ok(await stockAuditService.SearchForReportAsync(filter, fromTime, toTime, pageQuery.ToPageRequest(), cancellationToken));
-
     [HttpPost(ApiRoutes.Inventory.StockAudits)]
     [RequirePermission(PermissionCodes.Invoice.StockAudit.Add)]
     [RequirePermission(PermissionCodes.RestrictedOperations.Stock.StockAudit)]

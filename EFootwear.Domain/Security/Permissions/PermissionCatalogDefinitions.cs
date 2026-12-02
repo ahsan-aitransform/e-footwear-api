@@ -21,7 +21,6 @@ namespace EFootwear.Domain.Security.Permissions;
 /// </summary>
 internal static class PermissionCatalogDefinitions
 {
-    public const string AccountReportsSubGroupCode = "ACCOUNT_REPORTS";
     public const string GlAccountSubGroupCode = "GL_ACCOUNT";
 
     public static IReadOnlyList<PermissionModuleDefinition> BuildModules()
@@ -98,9 +97,6 @@ internal static class PermissionCatalogDefinitions
             .Screen("CASH_AND_BANK_BALANCES", "Cash and Bank Balances", PermissionActionSets.Report);
 
         builder.Module("REPORTS", "Reports")
-            .Screen("ACCOUNT_LEDGER", "Account Ledger", PermissionActionSets.Report, PermissionCatalogDefinitions.AccountReportsSubGroupCode)
-            .Screen("ACCOUNT_BALANCE", "Account Balance", PermissionActionSets.Report, PermissionCatalogDefinitions.AccountReportsSubGroupCode)
-            .Screen("TRIAL_BALANCE", "Trial Balance", PermissionActionSets.Report, PermissionCatalogDefinitions.AccountReportsSubGroupCode)
             .Screen("PURCHASE_REPORT", "Purchase Report", PermissionActionSets.Report)
             .Screen("SALE_REPORT", "Sale Report", PermissionActionSets.Report)
             .Screen("SALE_REPORT_CONSOLIDATED", "Sale Report (Consolidated)", PermissionActionSets.Report)
@@ -119,11 +115,9 @@ internal static class PermissionCatalogDefinitions
             .Screen("STOCK_ADJUSTMENT_REPORT", "Stock Adjustment Report", PermissionActionSets.Report)
             .Screen("STOCK_TRANSFER_REPORT", "Stock Transfer Report", PermissionActionSets.Report)
             .Screen("STOCK_TURN_REPORT", "Stock Turn Report", PermissionActionSets.Report)
-            .Screen("STOCK_AUDIT_REPORT", "Stock Audit Report", PermissionActionSets.Report)
             .Screen("SALE_AND_STOCK_REPORT", "Sale and Stock Report", PermissionActionSets.Report)
             .Screen("AREA_WISE_BALANCE_REPORT", "Area Wise Balance Report", PermissionActionSets.Report)
             .Screen("DEAD_ITEMS_REPORT", "Dead Items Report", PermissionActionSets.Report)
-            .Screen("GENERAL_JOURNAL", "General Journal", PermissionActionSets.Report)
             .Screen("BUSINESS_REPORT", "Business Report", PermissionActionSets.Report)
             .Screen("BUSINESS_OVERVIEW", "Business Overview", PermissionActionSets.Report)
             .Screen("CLAIM_REPORT", "Claim Report", PermissionActionSets.Report)
