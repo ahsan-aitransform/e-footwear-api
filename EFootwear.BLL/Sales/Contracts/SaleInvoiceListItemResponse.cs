@@ -17,4 +17,5 @@ public sealed record SaleInvoiceListItemResponse(
     bool IsPartOfExchange,
     string? VoidReason,
     DateTimeOffset? VoidedAt,
-    string? VoidedByName);
+    string? VoidedByName,
+    int ShoppingBagCount);

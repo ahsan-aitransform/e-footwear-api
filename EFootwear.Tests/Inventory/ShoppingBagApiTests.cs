@@ -17,7 +17,12 @@ public class ShoppingBagApiTests(ApiTestEnvironment environment)
 {
     private static readonly string InventoryUrl = TestScenarioBuilder.Url(ApiRoutes.Inventory.Root);
     private static string StockUrl => $"{InventoryUrl}/{ApiRoutes.Inventory.ShoppingBagStock}";
-    private static string MovementsUrl => $"{InventoryUrl}/{ApiRoutes.Inventory.ShoppingBagMovements}";
+    // A wide range: the tests run on the day of the database, which is within two days of today in UTC.
+    private static string DailyUrl(Guid? storeId = null)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        return $"{InventoryUrl}/{ApiRoutes.Inventory.ShoppingBagDaily}?fromDate={today.AddDays(-2):yyyy-MM-dd}&toDate={today.AddDays(2):yyyy-MM-dd}" + (storeId is null ? "" : $"&storeId={storeId}");
+    }
     private static string AdditionsUrl => $"{InventoryUrl}/{ApiRoutes.Inventory.ShoppingBagAdditions}";
     private static string RemovalsUrl => $"{InventoryUrl}/{ApiRoutes.Inventory.ShoppingBagRemovals}";
 
@@ -50,7 +55,7 @@ public class ShoppingBagApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task Adding_and_removing_bags_changes_the_store_once_per_request_and_keeps_the_history()
+    public async Task Adding_and_removing_bags_changes_the_store_once_per_request_and_shows_the_day()
     {
         var (scenario, _, _) = await NewShopAsync(bags: 0);
         var storeId = scenario.FirstStoreId;
@@ -63,13 +68,53 @@ public class ShoppingBagApiTests(ApiTestEnvironment environment)
 
         Assert.Equal(45, removed.GetProperty("quantityOnHand").GetInt32());
         Assert.Equal(45, await BagsAsync(scenario.OwnerClient, storeId));
-        var history = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync($"{MovementsUrl}?storeId={storeId}"));
-        Assert.Equal(2, history.GetProperty("totalCount").GetInt64());
-        var latest = history.GetProperty("items")[0];
-        Assert.Equal("REMOVED", latest.GetProperty("movementTypeCode").GetString());
-        Assert.Equal(-5, latest.GetProperty("quantity").GetInt32());
-        Assert.Equal(45, latest.GetProperty("balanceAfter").GetInt32());
-        Assert.Equal("Torn", latest.GetProperty("note").GetString());
+        var daily = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(DailyUrl(storeId)));
+        var day = Assert.Single(daily.GetProperty("rows").EnumerateArray());
+        Assert.Equal(0, day.GetProperty("opening").GetInt32());
+        Assert.Equal(50, day.GetProperty("added").GetInt32());   // the repeated request counted once
+        Assert.Equal(0, day.GetProperty("usedInSales").GetInt32());
+        Assert.Equal(5, day.GetProperty("removed").GetInt32());
+        Assert.Equal(45, day.GetProperty("remaining").GetInt32());
+        Assert.Equal("Torn", day.GetProperty("removalReasons").GetString());
+    }
+
+    [Fact]
+    public async Task The_daily_table_adds_up_opening_added_used_removed_and_remaining_and_shows_the_bags_on_each_invoice()
+    {
+        var (scenario, item, cashAccountId) = await NewShopAsync(bags: 10);
+        var sold = await PostSaleAsync(scenario.OwnerClient, SaleWithBags(scenario.FirstStoreId, item, cashAccountId, 3));
+        var voided = await PostSaleAsync(scenario.OwnerClient, SaleWithBags(scenario.FirstStoreId, item, cashAccountId, 2));
+        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, VoidUrl(voided.GetProperty("id").GetGuid()), new { reason = "Mistake" });
+        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, RemovalsUrl, Change(scenario.FirstStoreId, 1, "Torn"));
+
+        var daily = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(DailyUrl()));
+
+        var day = Assert.Single(daily.GetProperty("rows").EnumerateArray());
+        Assert.Equal(0, day.GetProperty("opening").GetInt32());
+        Assert.Equal(10, day.GetProperty("added").GetInt32());
+        Assert.Equal(3, day.GetProperty("usedInSales").GetInt32());   // the bags of the voided sale came back
+        Assert.Equal(1, day.GetProperty("removed").GetInt32());
+        Assert.Equal(6, day.GetProperty("remaining").GetInt32());
+        Assert.Equal(10, daily.GetProperty("totalAdded").GetInt32());
+        Assert.Equal(3, daily.GetProperty("totalUsedInSales").GetInt32());
+        Assert.Equal(1, daily.GetProperty("totalRemoved").GetInt32());
+
+        // the invoice list says how many bags each invoice took
+        var invoices = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(InvoicesUrl));
+        var bagsByInvoice = invoices.GetProperty("items").EnumerateArray().ToDictionary(
+            invoice => invoice.GetProperty("id").GetGuid(), invoice => invoice.GetProperty("shoppingBagCount").GetInt32());
+        Assert.Equal(3, bagsByInvoice[sold.GetProperty("id").GetGuid()]);
+        Assert.Equal(2, bagsByInvoice[voided.GetProperty("id").GetGuid()]);
+
+        // a day with no change is not listed, and the dates are checked
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(5);
+        var other = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(
+            $"{InventoryUrl}/{ApiRoutes.Inventory.ShoppingBagDaily}?fromDate={tomorrow:yyyy-MM-dd}&toDate={tomorrow.AddDays(1):yyyy-MM-dd}"));
+        Assert.Equal(0, other.GetProperty("rows").GetArrayLength());
+        TestScenarioBuilder.AssertStatus(HttpStatusCode.BadRequest, await scenario.OwnerClient.GetAsync(
+            $"{InventoryUrl}/{ApiRoutes.Inventory.ShoppingBagDaily}?fromDate=2026-12-05&toDate=2026-12-01"));
+        TestScenarioBuilder.AssertStatus(HttpStatusCode.BadRequest, await scenario.OwnerClient.GetAsync(
+            $"{InventoryUrl}/{ApiRoutes.Inventory.ShoppingBagDaily}?fromDate=2024-01-01&toDate=2026-12-01"));
     }
 
     [Fact]
@@ -162,13 +207,13 @@ public class ShoppingBagApiTests(ApiTestEnvironment environment)
 
         await OwnerCompanyScenario.PostJsonAsync(cashier, AdditionsUrl, Change(scenario.FirstStoreId, 5));
         await OwnerCompanyScenario.PostJsonAsync(cashier, RemovalsUrl, Change(scenario.FirstStoreId, 1, "Torn"));
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.OK, await cashier.GetAsync(MovementsUrl));
+        TestScenarioBuilder.AssertStatus(HttpStatusCode.OK, await cashier.GetAsync(DailyUrl()));
         TestScenarioBuilder.AssertStatus(HttpStatusCode.Forbidden, await cashier.PostAsJsonAsync(AdditionsUrl, Change(otherStoreId, 5)));
         await PostSaleAsync(cashier, SaleWithBags(scenario.FirstStoreId, item, cashAccountId, 2));
         Assert.Equal(12, await BagsAsync(cashier, scenario.FirstStoreId));
 
         var viewer = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Inventory.ShoppingBags.View);
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.OK, await viewer.GetAsync(MovementsUrl));
+        TestScenarioBuilder.AssertStatus(HttpStatusCode.OK, await viewer.GetAsync(DailyUrl()));
         TestScenarioBuilder.AssertStatus(HttpStatusCode.Forbidden, await viewer.PostAsJsonAsync(RemovalsUrl, Change(scenario.FirstStoreId, 1, "Torn")));
     }
 }

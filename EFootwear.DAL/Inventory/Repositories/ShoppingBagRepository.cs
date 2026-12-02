@@ -1,9 +1,7 @@
 using EFootwear.BLL.Abstractions;
-using EFootwear.BLL.Common;
 using EFootwear.BLL.Inventory.Abstractions;
 using EFootwear.BLL.Inventory.Contracts;
 using EFootwear.DAL.Persistence;
-using EFootwear.DAL.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace EFootwear.DAL.Inventory.Repositories;
@@ -34,24 +32,36 @@ public sealed class ShoppingBagRepository(DatabaseSession databaseSession, ICurr
             """).SingleAsync(cancellationToken);
     }
 
-    public async Task<PagedResult<ShoppingBagMovementResponse>> ListMovementsAsync(Guid? storeId, PageRequest pageRequest, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ShoppingBagDayResponse>> ListDaysAsync(Guid? storeId, DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
-        var rows = databaseContext.Database.SqlQuery<MovementRow>($"""
-            select count(*) over() as "TotalCount", m.id as "Id", m.store_id as "StoreId", s.name as "StoreName", m.movement_type as "MovementTypeCode",
-                   m.quantity as "Quantity", m.balance_after as "BalanceAfter", i.invoice_no as "InvoiceNumber", m.note as "Note",
-                   u.full_name as "CreatedByName", m.created_at as "CreatedAt"
-              from inv.shopping_bag_movements m
-              join core.stores s on s.company_id = m.company_id and s.id = m.store_id
-              left join sales.invoices i on i.company_id = m.company_id and i.id = m.invoice_id
-              left join sec.users u on u.company_id = m.company_id and u.id = m.created_by
-             where m.company_id = {companyId} and (cast({storeId} as uuid) is null or m.store_id = cast({storeId} as uuid))
-            """);
-        return await rows.ToCursorPageAsync(
-            new CursorOrder<MovementRow>().Descending(row => row.CreatedAt).Descending(row => row.Id),
-            pageRequest, row => row.TotalCount, row => new ShoppingBagMovementResponse(row.Id, row.StoreId, row.StoreName, row.MovementTypeCode, row.Quantity,
-            row.BalanceAfter, row.InvoiceNumber, row.Note, row.CreatedByName, row.CreatedAt), cancellationToken);
+        // The first change of a day shows what the store held when the day began (the count after it, less its own quantity); the last shows what was left.
+        // A day is a day of the company's clock, and a whole day is always taken, so the first and last of the day are right whatever the dates asked for.
+        var rows = await databaseContext.Database.SqlQuery<DayRow>($"""
+            with moves as (
+                select m.store_id, cast(timezone(co.timezone, m.created_at) as date) as day, m.movement_type, m.quantity, m.balance_after, m.note, m.created_at,
+                       row_number() over (partition by m.store_id, cast(timezone(co.timezone, m.created_at) as date) order by m.created_at, m.id) as first_rank,
+                       row_number() over (partition by m.store_id, cast(timezone(co.timezone, m.created_at) as date) order by m.created_at desc, m.id desc) as last_rank
+                  from inv.shopping_bag_movements m
+                  join platform.companies co on co.id = m.company_id
+                 where m.company_id = {companyId} and (cast({storeId} as uuid) is null or m.store_id = cast({storeId} as uuid))
+                   and cast(timezone(co.timezone, m.created_at) as date) between cast({fromDate} as date) and cast({toDate} as date)
+            )
+            select moves.store_id as "StoreId", s.name as "StoreName", moves.day as "Day",
+                   cast(max(case when moves.first_rank = 1 then moves.balance_after - moves.quantity end) as integer) as "Opening",
+                   cast(coalesce(sum(moves.quantity) filter (where moves.movement_type = 'ADDED'), 0) as integer) as "Added",
+                   cast(-coalesce(sum(moves.quantity) filter (where moves.movement_type in ('SALE', 'SALE_VOID')), 0) as integer) as "UsedInSales",
+                   cast(-coalesce(sum(moves.quantity) filter (where moves.movement_type = 'REMOVED'), 0) as integer) as "Removed",
+                   cast(max(case when moves.last_rank = 1 then moves.balance_after end) as integer) as "Remaining",
+                   string_agg(moves.note, '; ' order by moves.created_at) filter (where moves.movement_type = 'REMOVED' and moves.note is not null) as "RemovalReasons"
+              from moves
+              join core.stores s on s.company_id = {companyId} and s.id = moves.store_id
+             group by moves.store_id, s.name, moves.day
+             order by moves.day desc, s.name
+            """).ToListAsync(cancellationToken);
+        return rows.Select(row => new ShoppingBagDayResponse(
+            row.StoreId, row.StoreName, row.Day, row.Opening, row.Added, row.UsedInSales, row.Removed, row.Remaining, row.RemovalReasons)).ToList();
     }
 
     public async Task<int> PostMoveAsync(Guid storeId, string movementTypeCode, int signedQuantity, Guid? invoiceId, string? note, Guid? clientTransactionId,
@@ -72,18 +82,16 @@ public sealed class ShoppingBagRepository(DatabaseSession databaseSession, ICurr
         public int QuantityOnHand { get; set; }
     }
 
-    private sealed class MovementRow
+    private sealed class DayRow
     {
-        public long TotalCount { get; set; }
-        public Guid Id { get; set; }
         public Guid StoreId { get; set; }
         public string StoreName { get; set; } = "";
-        public string MovementTypeCode { get; set; } = "";
-        public int Quantity { get; set; }
-        public int BalanceAfter { get; set; }
-        public long? InvoiceNumber { get; set; }
-        public string? Note { get; set; }
-        public string? CreatedByName { get; set; }
-        public DateTimeOffset CreatedAt { get; set; }
+        public DateOnly Day { get; set; }
+        public int Opening { get; set; }
+        public int Added { get; set; }
+        public int UsedInSales { get; set; }
+        public int Removed { get; set; }
+        public int Remaining { get; set; }
+        public string? RemovalReasons { get; set; }
     }
 }

@@ -533,7 +533,7 @@ public static class ApiRoutes
         public const string ProductClaimReport = "reports/product-claims";
 
         public const string ShoppingBagStock = "shopping-bags/stock";
-        public const string ShoppingBagMovements = "shopping-bags/movements";
+        public const string ShoppingBagDaily = "shopping-bags/daily";
         public const string ShoppingBagAdditions = "shopping-bags/additions";
         public const string ShoppingBagRemovals = "shopping-bags/removals";
     }

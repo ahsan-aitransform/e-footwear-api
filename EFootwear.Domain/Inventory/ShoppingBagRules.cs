@@ -11,6 +11,7 @@ public static class ShoppingBagRules
     public const int MaximumBagsPerSale = 100;
     public const int MaximumBagsPerStockChange = 100_000;
     public const int NoteMaximumLength = 200;
+    public const int MaximumDaysShown = 366;
 
     public static void EnsureSaleCountIsValid(int count)
     {

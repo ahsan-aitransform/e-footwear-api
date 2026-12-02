@@ -1,5 +1,4 @@
 using EFootwear.BLL.Abstractions;
-using EFootwear.BLL.Common;
 using EFootwear.BLL.Inventory.Abstractions;
 using EFootwear.BLL.Inventory.Contracts;
 using EFootwear.Domain.Common;
@@ -9,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace EFootwear.BLL.Inventory.Services;
 
 /// <summary>
-/// The Shopping Bags screen: the bags each store holds, their history, and putting bags in or taking them out. Taking bags out for a sale is
+/// The Shopping Bags screen: the bags each store holds, the bags added, used and left day by day, and putting bags in or taking them out. Taking bags out for a sale is
 /// part of posting the sale (SaleInvoicePostingService), not of this service.
 /// </summary>
 public sealed class ShoppingBagService(
@@ -21,10 +20,15 @@ public sealed class ShoppingBagService(
     public async Task<IReadOnlyList<ShoppingBagStockResponse>> ListStockAsync(CancellationToken cancellationToken) =>
         (await repository.ListStockAsync(cancellationToken)).Where(stock => currentUser.CanAccessStore(stock.StoreId)).ToList();
 
-    public Task<PagedResult<ShoppingBagMovementResponse>> ListMovementsAsync(Guid? storeId, PageRequest pageRequest, CancellationToken cancellationToken)
+    public async Task<ShoppingBagDailyResponse> ListDailyAsync(Guid? storeId, DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken)
     {
         if (storeId is { } id) EnsureStoreAccess(id);
-        return repository.ListMovementsAsync(storeId, pageRequest.Normalized(), cancellationToken);
+        if (fromDate > toDate)
+            throw new DomainException(ErrorKind.Validation, "The To date cannot be before the From date.");
+        if (toDate.DayNumber - fromDate.DayNumber >= ShoppingBagRules.MaximumDaysShown)
+            throw new DomainException(ErrorKind.Validation, $"Choose at most {ShoppingBagRules.MaximumDaysShown} days.");
+        var days = (await repository.ListDaysAsync(storeId, fromDate, toDate, cancellationToken)).Where(day => currentUser.CanAccessStore(day.StoreId)).ToList();
+        return new ShoppingBagDailyResponse(days, days.Sum(day => day.Added), days.Sum(day => day.UsedInSales), days.Sum(day => day.Removed));
     }
 
     public Task<ShoppingBagStockResponse> AddAsync(ChangeShoppingBagStockRequest request, CancellationToken cancellationToken) =>
