@@ -8,94 +8,176 @@ using Microsoft.EntityFrameworkCore;
 namespace EFootwear.DAL.Reports.Repositories;
 
 /// <summary>
-/// Sales Summary, Sales by Product and Stock Position. Posted sale and return documents are added with their own signs (a return is negative), so net
+/// The Sales Report and Stock Position. Posted sale and return documents are added with their own signs (a return is negative), so net
 /// figures are plain sums. The time asked is read on the company's clock; row-level security limits the rows to the caller's stores. The parts of the SQL that
 /// differ by what the reader chose are fixed texts picked by a switch, never taken from the request.
 /// </summary>
 public sealed class BusinessReportRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : IBusinessReportRepository
 {
-    private const int TopProductCount = 10;
+    private const int TopGroupCount = 10;
+
+    // A sale line records its category, gender, season and salesman, but no vendor. A product's vendor is the preferred one among its vendor articles, or else
+    // the vendor of its latest posted purchase bill.
+    private const string SalesLinesCte = """
+        with product_vendors as (
+            select p.id as product_id, coalesce(
+                       (select va.vendor_id from purch.vendor_articles va
+                         where va.company_id = p.company_id and va.product_id = p.id and va.is_preferred and va.is_active limit 1),
+                       (select pi.vendor_id from purch.invoice_lines pl
+                          join purch.invoices pi on pi.company_id = pl.company_id and pi.id = pl.invoice_id
+                          join catalog.variants pv on pv.company_id = pl.company_id and pv.id = pl.variant_id
+                         where pl.company_id = p.company_id and pv.product_id = p.id and pi.doc_type = 'PURCHASE' and pi.status = 'POSTED'
+                         order by pi.bill_date desc, pi.created_at desc limit 1)) as vendor_id
+              from catalog.products p
+             where p.company_id = {0}
+        ),
+        lines as (
+            select il.invoice_id, il.store_id, il.doc_type, il.product_id, il.category_id, il.gender_id, il.season_id, il.qty, il.list_price,
+                   il.discount_amount, il.net_amount, il.cost_amount, coalesce(il.salesman_staff_id, i.salesman_staff_id) as salesman_id,
+                   i.invoice_no, i.salesman_staff_id as bill_salesman_id, timezone(co.timezone, i.occurred_at) as occurred_at,
+                   p.name as product_name, p.code as product_code, v.vendor_id
+              from sales.invoice_lines il
+              join sales.invoices i on i.company_id = il.company_id and i.id = il.invoice_id and i.sale_date = il.sale_date
+              join platform.companies co on co.id = il.company_id
+              join catalog.products p on p.company_id = il.company_id and p.id = il.product_id
+              left join product_vendors v on v.product_id = il.product_id
+             where il.company_id = {0} and i.status = 'POSTED'
+               and (cast({1} as timestamp) is null or timezone(co.timezone, i.occurred_at) >= cast({1} as timestamp))
+               and (cast({2} as timestamp) is null or timezone(co.timezone, i.occurred_at) < cast({2} as timestamp))
+               and (cast({3} as uuid) is null or il.store_id = cast({3} as uuid))
+               and (cast({4} as text) is null or p.name ilike cast({4} as text) or p.code ilike cast({4} as text))
+               and (cast({5} as uuid) is null or v.vendor_id = cast({5} as uuid))
+               and (cast({6} as uuid) is null or il.category_id = cast({6} as uuid))
+               and (cast({7} as uuid) is null or il.gender_id = cast({7} as uuid))
+               and (cast({8} as uuid) is null or il.season_id = cast({8} as uuid))
+               and (cast({9} as uuid) is null or coalesce(il.salesman_staff_id, i.salesman_staff_id) = cast({9} as uuid))
+        )
+
+        """;
+
+    private object[] SalesParameters(SavedTimeRange savedRange, SalesReportFilter filter, params object[] more)
+    {
+        var product = string.IsNullOrWhiteSpace(filter.Product)
+            ? null
+            : "%" + filter.Product.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+        object?[] values =
+        [
+            currentUser.CompanyId, savedRange.From, savedRange.Before, filter.StoreId, product, filter.VendorId, filter.CategoryId, filter.GenderId,
+            filter.SeasonId, filter.SalesmanStaffId, .. more,
+        ];
+        return values.Select(value => value ?? DBNull.Value).ToArray();
+    }
 
     public async Task<IReadOnlyList<SalesSummaryRowResponse>> GetSalesSummaryAsync(
-        SavedTimeRange savedRange, Guid? storeId, string groupByCode, CancellationToken cancellationToken)
+        SavedTimeRange savedRange, SalesReportFilter filter, string groupByCode, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
-        var companyId = currentUser.CompanyId;
         var unit = groupByCode switch { "WEEK" => "week", "MONTH" => "month", _ => "day" };
-        var from = savedRange.From;
-        var before = savedRange.Before;
-
-        var rows = await databaseContext.Database.SqlQuery<SalesSummaryRow>($"""
-            select cast(date_trunc({unit}::text, timezone(co.timezone, i.occurred_at)) as date) as "PeriodStart", i.store_id as "StoreId", s.name as "StoreName",
-                   count(*) filter (where i.doc_type = 'SALE') as "InvoiceCount",
-                   cast(coalesce(sum(i.gross_amount) filter (where i.doc_type = 'SALE'), 0) as bigint) as "GrossAmount",
-                   cast(coalesce(sum(i.line_discount_amount + i.bill_discount_amount) filter (where i.doc_type = 'SALE'), 0) as bigint) as "DiscountAmount",
-                   cast(coalesce(-sum(i.net_amount) filter (where i.doc_type = 'RETURN'), 0) as bigint) as "ReturnAmount",
-                   cast(coalesce(sum(i.net_amount), 0) as bigint) as "NetSalesAmount",
-                   cast(coalesce(sum(i.cost_amount), 0) as bigint) as "CostAmount"
-              from sales.invoices i
-              join platform.companies co on co.id = i.company_id
-              join core.stores s on s.company_id = i.company_id and s.id = i.store_id
-             where i.company_id = {companyId} and i.status = 'POSTED'
-               and (cast({from} as timestamp) is null or timezone(co.timezone, i.occurred_at) >= cast({from} as timestamp))
-               and (cast({before} as timestamp) is null or timezone(co.timezone, i.occurred_at) < cast({before} as timestamp))
-               and (cast({storeId} as uuid) is null or i.store_id = cast({storeId} as uuid))
-             group by 1, i.store_id, s.name
+        var sql = SalesLinesCte + """
+            select cast(date_trunc('__UNIT__', l.occurred_at) as date) as "PeriodStart", l.store_id as "StoreId", s.name as "StoreName",
+                   count(distinct l.invoice_id) filter (where l.doc_type = 'SALE') as "InvoiceCount",
+                   cast(coalesce(round(sum(l.list_price * l.qty) filter (where l.doc_type = 'SALE')), 0) as bigint) as "GrossAmount",
+                   cast(coalesce(sum(l.discount_amount) filter (where l.doc_type = 'SALE'), 0) as bigint) as "DiscountAmount",
+                   cast(coalesce(-sum(l.net_amount) filter (where l.doc_type = 'RETURN'), 0) as bigint) as "ReturnAmount",
+                   cast(coalesce(sum(l.net_amount), 0) as bigint) as "NetSalesAmount",
+                   cast(coalesce(sum(l.cost_amount), 0) as bigint) as "CostAmount"
+              from lines l
+              join core.stores s on s.company_id = {0} and s.id = l.store_id
+             group by 1, l.store_id, s.name
              order by 1, s.name
-            """).ToListAsync(cancellationToken);
+            """.Replace("__UNIT__", unit);
+        var rows = await databaseContext.Database.SqlQueryRaw<SalesSummaryRow>(sql, SalesParameters(savedRange, filter)).ToListAsync(cancellationToken);
         return rows.Select(row => new SalesSummaryRowResponse(
             row.PeriodStart, row.StoreId, row.StoreName, row.InvoiceCount, row.GrossAmount, row.DiscountAmount, row.ReturnAmount, row.NetSalesAmount, row.CostAmount)).ToList();
     }
 
-    public async Task<SalesByProductResponse> GetSalesByProductAsync(SavedTimeRange savedRange, Guid? storeId, int rowLimit, CancellationToken cancellationToken)
+    public async Task<SalesByGroupResponse> GetSalesByGroupAsync(
+        SavedTimeRange savedRange, SalesReportFilter filter, string dimensionCode, int rowLimit, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
-        var companyId = currentUser.CompanyId;
-        var from = savedRange.From;
-        var before = savedRange.Before;
-        var fetchLimit = rowLimit + 1;
+        // The group is one of a fixed few: its key, name, code and the table that names it are fixed texts.
+        var (key, name, code, join) = dimensionCode switch
+        {
+            "VENDOR" => ("l.vendor_id", "coalesce(g.name, 'No vendor')", "coalesce(g.code, '')", "left join contacts.vendors g on g.company_id = {0} and g.id = l.vendor_id"),
+            "CATEGORY" => ("l.category_id", "coalesce(g.name, 'No category')", "''", "left join master.categories g on g.company_id = {0} and g.id = l.category_id"),
+            "GENDER" => ("l.gender_id", "coalesce(g.name, 'No gender')", "''", "left join master.genders g on g.company_id = {0} and g.id = l.gender_id"),
+            "SEASON" => ("l.season_id", "coalesce(g.name, 'No season')", "''", "left join master.seasons g on g.company_id = {0} and g.id = l.season_id"),
+            "SALESMAN" => ("l.salesman_id", "coalesce(g.name, 'No salesman')", "coalesce(g.code, '')", "left join contacts.staff g on g.company_id = {0} and g.id = l.salesman_id"),
+            _ => ("l.product_id", "l.product_name", "l.product_code", ""),
+        };
+        string Fill(string text) => SalesLinesCte + text.Replace("__KEY__", key).Replace("__NAME__", name).Replace("__CODE__", code).Replace("__JOIN__", join);
 
-        var rows = await databaseContext.Database.SqlQuery<ProductSalesRow>($"""
-            select p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", il.store_id as "StoreId", s.name as "StoreName",
-                   cast(coalesce(sum(il.qty) filter (where il.doc_type = 'SALE'), 0) as numeric) as "QuantitySold",
-                   cast(coalesce(-sum(il.qty) filter (where il.doc_type = 'RETURN'), 0) as numeric) as "QuantityReturned",
-                   cast(coalesce(sum(il.net_amount), 0) as bigint) as "NetSalesAmount",
-                   cast(coalesce(sum(il.cost_amount), 0) as bigint) as "CostAmount"
-              from sales.invoice_lines il
-              join sales.invoices i on i.company_id = il.company_id and i.id = il.invoice_id and i.sale_date = il.sale_date
-              join platform.companies co on co.id = il.company_id
-              join catalog.products p on p.company_id = il.company_id and p.id = il.product_id
-              join core.stores s on s.company_id = il.company_id and s.id = il.store_id
-             where il.company_id = {companyId} and i.status = 'POSTED'
-               and (cast({from} as timestamp) is null or timezone(co.timezone, i.occurred_at) >= cast({from} as timestamp))
-               and (cast({before} as timestamp) is null or timezone(co.timezone, i.occurred_at) < cast({before} as timestamp))
-               and (cast({storeId} as uuid) is null or il.store_id = cast({storeId} as uuid))
-             group by p.id, p.code, p.name, il.store_id, s.name
-             order by sum(il.net_amount) desc, p.name, s.name
-             limit {fetchLimit}
-            """).ToListAsync(cancellationToken);
+        var rows = await databaseContext.Database.SqlQueryRaw<GroupSalesRow>(Fill("""
+            select coalesce(cast(__KEY__ as text), '') as "GroupKey", __NAME__ as "GroupName", __CODE__ as "GroupCode", l.store_id as "StoreId", s.name as "StoreName",
+                   cast(coalesce(sum(l.qty) filter (where l.doc_type = 'SALE'), 0) as numeric) as "QuantitySold",
+                   cast(coalesce(-sum(l.qty) filter (where l.doc_type = 'RETURN'), 0) as numeric) as "QuantityReturned",
+                   cast(coalesce(sum(l.net_amount), 0) as bigint) as "NetSalesAmount",
+                   cast(coalesce(sum(l.cost_amount), 0) as bigint) as "CostAmount"
+              from lines l
+              join core.stores s on s.company_id = {0} and s.id = l.store_id
+              __JOIN__
+             group by 1, 2, 3, l.store_id, s.name
+             order by sum(l.net_amount) desc, 2, s.name
+             limit {10}
+            """), SalesParameters(savedRange, filter, rowLimit + 1)).ToListAsync(cancellationToken);
 
-        var topRows = await databaseContext.Database.SqlQuery<TopProductRow>($"""
-            select p.id as "ProductId", p.name as "ProductName", cast(coalesce(sum(il.qty), 0) as numeric) as "NetQuantity",
-                   cast(coalesce(sum(il.net_amount), 0) as bigint) as "NetSalesAmount", cast(coalesce(sum(il.cost_amount), 0) as bigint) as "CostAmount"
-              from sales.invoice_lines il
-              join sales.invoices i on i.company_id = il.company_id and i.id = il.invoice_id and i.sale_date = il.sale_date
-              join platform.companies co on co.id = il.company_id
-              join catalog.products p on p.company_id = il.company_id and p.id = il.product_id
-             where il.company_id = {companyId} and i.status = 'POSTED'
-               and (cast({from} as timestamp) is null or timezone(co.timezone, i.occurred_at) >= cast({from} as timestamp))
-               and (cast({before} as timestamp) is null or timezone(co.timezone, i.occurred_at) < cast({before} as timestamp))
-               and (cast({storeId} as uuid) is null or il.store_id = cast({storeId} as uuid))
-             group by p.id, p.name
-             order by sum(il.net_amount) desc, p.name
-             limit {TopProductCount}
-            """).ToListAsync(cancellationToken);
+        var topRows = await databaseContext.Database.SqlQueryRaw<TopGroupRow>(Fill("""
+            select coalesce(cast(__KEY__ as text), '') as "GroupKey", __NAME__ as "GroupName", cast(coalesce(sum(l.qty), 0) as numeric) as "NetQuantity",
+                   cast(coalesce(sum(l.net_amount), 0) as bigint) as "NetSalesAmount", cast(coalesce(sum(l.cost_amount), 0) as bigint) as "CostAmount"
+              from lines l
+              __JOIN__
+             group by 1, 2
+             order by sum(l.net_amount) desc, 2
+             limit {10}
+            """), SalesParameters(savedRange, filter, TopGroupCount)).ToListAsync(cancellationToken);
 
-        var isTruncated = rows.Count > rowLimit;
-        var items = rows.Take(rowLimit).Select(row => new SalesByProductRowResponse(
-            row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName, row.QuantitySold, row.QuantityReturned, row.NetSalesAmount, row.CostAmount)).ToList();
-        var top = topRows.Select(row => new SalesByProductTopResponse(row.ProductId, row.ProductName, row.NetQuantity, row.NetSalesAmount, row.CostAmount)).ToList();
-        return new SalesByProductResponse(storeId, isTruncated, items, top);
+        return new SalesByGroupResponse(
+            dimensionCode,
+            rows.Count > rowLimit,
+            rows.Take(rowLimit).Select(row => new SalesByGroupRowResponse(
+                row.GroupKey, row.GroupName, row.GroupCode, row.StoreId, row.StoreName, row.QuantitySold, row.QuantityReturned, row.NetSalesAmount, row.CostAmount)).ToList(),
+            topRows.Select(row => new SalesByGroupTopResponse(row.GroupKey, row.GroupName, row.NetQuantity, row.NetSalesAmount, row.CostAmount)).ToList());
+    }
+
+    public async Task<SalesInvoiceReportResponse> GetSalesInvoicesAsync(
+        SavedTimeRange savedRange, SalesReportFilter filter, int rowLimit, CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+        var rows = await databaseContext.Database.SqlQueryRaw<InvoiceSalesRow>(SalesLinesCte + """
+            select l.invoice_id as "InvoiceId", cast(l.invoice_no as text) as "InvoiceNo", l.doc_type as "DocType", l.occurred_at as "OccurredAt",
+                   l.store_id as "StoreId", s.name as "StoreName", m.name as "SalesmanName", cast(sum(l.qty) as numeric) as "Quantity",
+                   cast(coalesce(sum(l.discount_amount), 0) as bigint) as "DiscountAmount",
+                   cast(coalesce(sum(l.net_amount), 0) as bigint) as "NetSalesAmount",
+                   cast(coalesce(sum(l.cost_amount), 0) as bigint) as "CostAmount"
+              from lines l
+              join core.stores s on s.company_id = {0} and s.id = l.store_id
+              left join contacts.staff m on m.company_id = {0} and m.id = l.bill_salesman_id
+             group by l.invoice_id, l.invoice_no, l.doc_type, l.occurred_at, l.store_id, s.name, m.name
+             order by l.occurred_at desc, l.invoice_id
+             limit {10}
+            """, SalesParameters(savedRange, filter, rowLimit + 1)).ToListAsync(cancellationToken);
+
+        return new SalesInvoiceReportResponse(rows.Count > rowLimit, rows.Take(rowLimit).Select(row => new SalesInvoiceReportRowResponse(
+            row.InvoiceId, row.InvoiceNo, row.DocType, row.OccurredAt, row.StoreId, row.StoreName, row.SalesmanName, row.Quantity,
+            row.DiscountAmount, row.NetSalesAmount, row.CostAmount)).ToList());
+    }
+
+    public async Task<SalesFilterOptionsResponse> GetSalesFilterOptionsAsync(CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+
+        // The table name is one of the fixed texts below.
+        async Task<IReadOnlyList<SalesFilterOptionResponse>> ListAsync(string table)
+        {
+            var rows = await databaseContext.Database.SqlQueryRaw<OptionRow>(
+                """select id as "Id", name as "Name" from __TABLE__ where company_id = {0} order by name""".Replace("__TABLE__", table),
+                currentUser.CompanyId).ToListAsync(cancellationToken);
+            return rows.Select(row => new SalesFilterOptionResponse(row.Id, row.Name)).ToList();
+        }
+
+        return new SalesFilterOptionsResponse(
+            await ListAsync("contacts.vendors"), await ListAsync("master.categories"), await ListAsync("master.genders"),
+            await ListAsync("master.seasons"), await ListAsync("contacts.staff"));
     }
 
     public async Task<StockPositionResponse> GetStockPositionAsync(StockPositionFilter filter, int rowLimit, CancellationToken cancellationToken)
@@ -157,11 +239,11 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         public long CostAmount { get; set; }
     }
 
-    private sealed class ProductSalesRow
+    private sealed class GroupSalesRow
     {
-        public Guid ProductId { get; set; }
-        public string ProductCode { get; set; } = "";
-        public string ProductName { get; set; } = "";
+        public string GroupKey { get; set; } = "";
+        public string GroupName { get; set; } = "";
+        public string GroupCode { get; set; } = "";
         public Guid StoreId { get; set; }
         public string StoreName { get; set; } = "";
         public decimal QuantitySold { get; set; }
@@ -170,13 +252,34 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         public long CostAmount { get; set; }
     }
 
-    private sealed class TopProductRow
+    private sealed class TopGroupRow
     {
-        public Guid ProductId { get; set; }
-        public string ProductName { get; set; } = "";
+        public string GroupKey { get; set; } = "";
+        public string GroupName { get; set; } = "";
         public decimal NetQuantity { get; set; }
         public long NetSalesAmount { get; set; }
         public long CostAmount { get; set; }
+    }
+
+    private sealed class InvoiceSalesRow
+    {
+        public Guid InvoiceId { get; set; }
+        public string InvoiceNo { get; set; } = "";
+        public string DocType { get; set; } = "";
+        public DateTime OccurredAt { get; set; }
+        public Guid StoreId { get; set; }
+        public string StoreName { get; set; } = "";
+        public string? SalesmanName { get; set; }
+        public decimal Quantity { get; set; }
+        public long DiscountAmount { get; set; }
+        public long NetSalesAmount { get; set; }
+        public long CostAmount { get; set; }
+    }
+
+    private sealed class OptionRow
+    {
+        public Guid Id { get; set; }
+        public string Name { get; set; } = "";
     }
 
     private sealed class StockRow

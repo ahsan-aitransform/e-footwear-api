@@ -7,7 +7,7 @@ using EFootwear.Domain.Common;
 namespace EFootwear.BLL.Reports.Services;
 
 /// <summary>
-/// Sales Summary, Sales by Product and Stock Position. Read-only. This service checks the filters and the store scope; row-level security limits
+/// The Sales Report and Stock Position. Read-only. This service checks the filters and the store scope; row-level security limits
 /// the data to the caller's stores, and an owner may leave the store empty to see every store ("All Stores").
 /// </summary>
 public sealed class BusinessReportService(IBusinessReportRepository reportRepository, ICurrentUser currentUser)
@@ -18,28 +18,44 @@ public sealed class BusinessReportService(IBusinessReportRepository reportReposi
 
     public static readonly IReadOnlyList<string> StockGroupCodes = ["STORE", "CATEGORY", "BRAND", "SEASON", "GENDER", "PRODUCT"];
 
-    private const int ProductRowLimit = 5000;
+    public static readonly IReadOnlyList<string> SalesDimensionCodes = ["PRODUCT", "VENDOR", "CATEGORY", "GENDER", "SEASON", "SALESMAN"];
+
+    private const int SalesRowLimit = 5000;
     private const int StockRowLimit = 5000;
 
     public async Task<SalesSummaryResponse> GetSalesSummaryAsync(
-        DateOnly fromDate, DateOnly toDate, TimeOnly? fromTime, TimeOnly? toTime, Guid? storeId, string? groupBy, CancellationToken cancellationToken)
+        DateOnly fromDate, DateOnly toDate, TimeOnly? fromTime, TimeOnly? toTime, SalesReportFilter filter, string? groupBy, CancellationToken cancellationToken)
     {
         var groupByCode = string.IsNullOrWhiteSpace(groupBy) ? GroupByDay : groupBy.Trim().ToUpperInvariant();
         if (groupByCode is not (GroupByDay or GroupByWeek or GroupByMonth))
             throw new DomainException(ErrorKind.Validation, "Group the sales by day, week or month.");
         EnsureDateRange(fromDate, toDate);
-        EnsureStoreScope(storeId);
-        var rows = await reportRepository.GetSalesSummaryAsync(SavedTimeRange.Create(fromDate, fromTime, toDate, toTime), storeId, groupByCode, cancellationToken);
-        return new SalesSummaryResponse(groupByCode, storeId, rows);
+        EnsureStoreScope(filter.StoreId);
+        var rows = await reportRepository.GetSalesSummaryAsync(SavedTimeRange.Create(fromDate, fromTime, toDate, toTime), filter, groupByCode, cancellationToken);
+        return new SalesSummaryResponse(groupByCode, filter.StoreId, rows);
     }
 
-    public Task<SalesByProductResponse> GetSalesByProductAsync(
-        DateOnly fromDate, DateOnly toDate, TimeOnly? fromTime, TimeOnly? toTime, Guid? storeId, CancellationToken cancellationToken)
+    public Task<SalesByGroupResponse> GetSalesByGroupAsync(
+        DateOnly fromDate, DateOnly toDate, TimeOnly? fromTime, TimeOnly? toTime, SalesReportFilter filter, string? dimension, CancellationToken cancellationToken)
+    {
+        var dimensionCode = dimension?.Trim().ToUpperInvariant() ?? "";
+        if (!SalesDimensionCodes.Contains(dimensionCode))
+            throw new DomainException(ErrorKind.Validation, "Group the sales by product, vendor, category, gender, season or salesman.");
+        EnsureDateRange(fromDate, toDate);
+        EnsureStoreScope(filter.StoreId);
+        return reportRepository.GetSalesByGroupAsync(SavedTimeRange.Create(fromDate, fromTime, toDate, toTime), filter, dimensionCode, SalesRowLimit, cancellationToken);
+    }
+
+    public Task<SalesInvoiceReportResponse> GetSalesInvoicesAsync(
+        DateOnly fromDate, DateOnly toDate, TimeOnly? fromTime, TimeOnly? toTime, SalesReportFilter filter, CancellationToken cancellationToken)
     {
         EnsureDateRange(fromDate, toDate);
-        EnsureStoreScope(storeId);
-        return reportRepository.GetSalesByProductAsync(SavedTimeRange.Create(fromDate, fromTime, toDate, toTime), storeId, ProductRowLimit, cancellationToken);
+        EnsureStoreScope(filter.StoreId);
+        return reportRepository.GetSalesInvoicesAsync(SavedTimeRange.Create(fromDate, fromTime, toDate, toTime), filter, SalesRowLimit, cancellationToken);
     }
+
+    public Task<SalesFilterOptionsResponse> GetSalesFilterOptionsAsync(CancellationToken cancellationToken) =>
+        reportRepository.GetSalesFilterOptionsAsync(cancellationToken);
 
     public Task<StockPositionResponse> GetStockPositionAsync(StockPositionFilter filter, CancellationToken cancellationToken)
     {

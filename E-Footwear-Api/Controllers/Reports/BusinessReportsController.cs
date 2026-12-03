@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace E_Footwear_Api.Controllers.Reports;
 
-/// <summary>Sales Summary, Sales by Product and Stock Position. Read-only. Leaving <c>storeId</c> empty means "all stores the caller may see".</summary>
+/// <summary>The Sales Report and Stock Position. Read-only. Leaving <c>storeId</c> empty means "all stores the caller may see".</summary>
 [ApiController]
 [Authorize(Policy = AuthorizationPolicies.CompanyUserOnly)]
 [Route(ApiRoutes.BusinessReports.Root)]
@@ -18,15 +18,33 @@ public sealed class BusinessReportsController(BusinessReportService businessRepo
     [RequirePermission(PermissionCodes.Reports.SaleReport.View)]
     public async Task<ActionResult<SalesSummaryResponse>> GetSalesSummary(
         [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
-        [FromQuery] Guid? storeId, [FromQuery] string? groupBy, CancellationToken cancellationToken) =>
-        Ok(await businessReportService.GetSalesSummaryAsync(fromDate, toDate, fromTime, toTime, storeId, groupBy, cancellationToken));
+        [FromQuery] Guid? storeId, [FromQuery] string? product, [FromQuery] Guid? vendorId, [FromQuery] Guid? categoryId, [FromQuery] Guid? genderId,
+        [FromQuery] Guid? seasonId, [FromQuery] Guid? salesmanId, [FromQuery] string? groupBy, CancellationToken cancellationToken) =>
+        Ok(await businessReportService.GetSalesSummaryAsync(fromDate, toDate, fromTime, toTime,
+            new SalesReportFilter(storeId, product, vendorId, categoryId, genderId, seasonId, salesmanId), groupBy, cancellationToken));
 
-    [HttpGet(ApiRoutes.BusinessReports.SalesByProduct)]
-    [RequirePermission(PermissionCodes.Reports.ProductPerformanceByStoreReport.View)]
-    public async Task<ActionResult<SalesByProductResponse>> GetSalesByProduct(
+    [HttpGet(ApiRoutes.BusinessReports.SalesByGroup)]
+    [RequirePermission(PermissionCodes.Reports.SaleReport.View)]
+    public async Task<ActionResult<SalesByGroupResponse>> GetSalesByGroup(
         [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
-        [FromQuery] Guid? storeId, CancellationToken cancellationToken) =>
-        Ok(await businessReportService.GetSalesByProductAsync(fromDate, toDate, fromTime, toTime, storeId, cancellationToken));
+        [FromQuery] Guid? storeId, [FromQuery] string? product, [FromQuery] Guid? vendorId, [FromQuery] Guid? categoryId, [FromQuery] Guid? genderId,
+        [FromQuery] Guid? seasonId, [FromQuery] Guid? salesmanId, [FromQuery] string? dimension, CancellationToken cancellationToken) =>
+        Ok(await businessReportService.GetSalesByGroupAsync(fromDate, toDate, fromTime, toTime,
+            new SalesReportFilter(storeId, product, vendorId, categoryId, genderId, seasonId, salesmanId), dimension, cancellationToken));
+
+    [HttpGet(ApiRoutes.BusinessReports.SalesInvoices)]
+    [RequirePermission(PermissionCodes.Reports.SaleReport.View)]
+    public async Task<ActionResult<SalesInvoiceReportResponse>> GetSalesInvoices(
+        [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
+        [FromQuery] Guid? storeId, [FromQuery] string? product, [FromQuery] Guid? vendorId, [FromQuery] Guid? categoryId, [FromQuery] Guid? genderId,
+        [FromQuery] Guid? seasonId, [FromQuery] Guid? salesmanId, CancellationToken cancellationToken) =>
+        Ok(await businessReportService.GetSalesInvoicesAsync(fromDate, toDate, fromTime, toTime,
+            new SalesReportFilter(storeId, product, vendorId, categoryId, genderId, seasonId, salesmanId), cancellationToken));
+
+    [HttpGet(ApiRoutes.BusinessReports.SalesFilterOptions)]
+    [RequirePermission(PermissionCodes.Reports.SaleReport.View)]
+    public async Task<ActionResult<SalesFilterOptionsResponse>> GetSalesFilterOptions(CancellationToken cancellationToken) =>
+        Ok(await businessReportService.GetSalesFilterOptionsAsync(cancellationToken));
 
     [HttpGet(ApiRoutes.BusinessReports.StockPosition)]
     [RequirePermission(PermissionCodes.Reports.StockValueReport.View)]

@@ -271,7 +271,9 @@ public static class ApiRoutes
     {
         public const string Root = VersionPrefix + "/business-reports";
         public const string SalesSummary = "sales-summary";
-        public const string SalesByProduct = "sales-by-product";
+        public const string SalesByGroup = "sales-by-group";
+        public const string SalesInvoices = "sales-invoices";
+        public const string SalesFilterOptions = "sales-filter-options";
         public const string StockPosition = "stock-position";
     }
 

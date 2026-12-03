@@ -14,11 +14,15 @@ public sealed record SalesSummaryRowResponse(
 
 public sealed record SalesSummaryResponse(string GroupByCode, Guid? StoreId, IReadOnlyList<SalesSummaryRowResponse> Rows);
 
-/// <summary>One product in one store. Net sales are what was sold less what came back; cost follows the same signs.</summary>
-public sealed record SalesByProductRowResponse(
-    Guid ProductId,
-    string ProductCode,
-    string ProductName,
+/// <summary>What the Sales Report is narrowed by; every part is optional. A salesman is the one named on the line, or else on the bill.</summary>
+public sealed record SalesReportFilter(
+    Guid? StoreId, string? Product, Guid? VendorId, Guid? CategoryId, Guid? GenderId, Guid? SeasonId, Guid? SalesmanStaffId);
+
+/// <summary>One group (a product, vendor, category, gender, season or salesman) in one store. Net sales are what was sold less what came back; cost follows the same signs.</summary>
+public sealed record SalesByGroupRowResponse(
+    string GroupKey,
+    string GroupName,
+    string GroupCode,
     Guid StoreId,
     string StoreName,
     decimal QuantitySold,
@@ -26,15 +30,41 @@ public sealed record SalesByProductRowResponse(
     long NetSalesAmount,
     long CostAmount);
 
-/// <summary>A product with its figures added over every store asked for, for the ranked chart.</summary>
-public sealed record SalesByProductTopResponse(Guid ProductId, string ProductName, decimal NetQuantity, long NetSalesAmount, long CostAmount);
+/// <summary>A group with its figures added over every store asked for, for the ranked chart.</summary>
+public sealed record SalesByGroupTopResponse(string GroupKey, string GroupName, decimal NetQuantity, long NetSalesAmount, long CostAmount);
 
-/// <summary><c>IsTruncated</c> is true when more products sold than the list holds; the list is ordered by net sales, highest first.</summary>
-public sealed record SalesByProductResponse(
-    Guid? StoreId,
+/// <summary><c>IsTruncated</c> is true when there are more rows than the list holds; the list is ordered by net sales, highest first.</summary>
+public sealed record SalesByGroupResponse(
+    string DimensionCode,
     bool IsTruncated,
-    IReadOnlyList<SalesByProductRowResponse> Rows,
-    IReadOnlyList<SalesByProductTopResponse> TopProducts);
+    IReadOnlyList<SalesByGroupRowResponse> Rows,
+    IReadOnlyList<SalesByGroupTopResponse> TopGroups);
+
+/// <summary>One posted bill. With filters, its figures are those of the lines that match. A return has negative pieces and amounts.</summary>
+public sealed record SalesInvoiceReportRowResponse(
+    Guid InvoiceId,
+    string InvoiceNo,
+    string DocType,
+    DateTime OccurredAt,
+    Guid StoreId,
+    string StoreName,
+    string? SalesmanName,
+    decimal Quantity,
+    long DiscountAmount,
+    long NetSalesAmount,
+    long CostAmount);
+
+public sealed record SalesInvoiceReportResponse(bool IsTruncated, IReadOnlyList<SalesInvoiceReportRowResponse> Rows);
+
+public sealed record SalesFilterOptionResponse(Guid Id, string Name);
+
+/// <summary>The lists the Sales Report filters choose from, so that its readers need no permission on the master data screens.</summary>
+public sealed record SalesFilterOptionsResponse(
+    IReadOnlyList<SalesFilterOptionResponse> Vendors,
+    IReadOnlyList<SalesFilterOptionResponse> Categories,
+    IReadOnlyList<SalesFilterOptionResponse> Genders,
+    IReadOnlyList<SalesFilterOptionResponse> Seasons,
+    IReadOnlyList<SalesFilterOptionResponse> Salesmen);
 
 /// <summary>Stock of one group (a store, category, brand, season, gender or product) in one store, with its worth at cost and at the sale price.</summary>
 public sealed record StockPositionRowResponse(
