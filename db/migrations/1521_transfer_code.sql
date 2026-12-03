@@ -1,4 +1,4 @@
--- 1520: every stock transfer gets an ID that is unique in the company, ST-<from store code>-<to store code>-<number>, numbered along each route
+-- 1521: every stock transfer gets an ID that is unique in the company, ST-<from store code>-<to store code>-<number>, numbered along each route
 -- (ST-MAIN-LHR-001). The ID is given when the transfer is created and does not change if a store code changes later. transfer_no stays as it was.
 ALTER TABLE inv.transfers ADD COLUMN route_no bigint;
 ALTER TABLE inv.transfers ADD COLUMN transfer_code text;
