@@ -200,6 +200,10 @@ public class BusinessReportApiTests(ApiTestEnvironment environment)
         Assert.Equal(8, fresh.GetProperty("pieceCount").GetDecimal());
         Assert.Equal(8, fresh.GetProperty("piecesUpTo30").GetDecimal());
         Assert.Equal(0, fresh.GetProperty("costValueOver90Amount").GetInt64());
+        Assert.EndsWith("(8)", fresh.GetProperty("sizes").GetString());
+        // before anything arrived there was no stock
+        var before = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.StockAging}?asOfDate=2020-01-01");
+        Assert.Empty(before.GetProperty("rows").EnumerateArray());
 
         var nothing = await scenario.SignInManagerWithPermissionsAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await nothing.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.StockAging}")).StatusCode);

@@ -56,9 +56,9 @@ public sealed class BusinessReportsController(BusinessReportService businessRepo
     [HttpGet(ApiRoutes.BusinessReports.StockAging)]
     [RequirePermission(PermissionCodes.Reports.AgingReport.View)]
     public async Task<ActionResult<StockAgingResponse>> GetStockAging(
-        [FromQuery] Guid? storeId, [FromQuery] Guid? categoryId, [FromQuery] Guid? brandId, [FromQuery] Guid? seasonId, [FromQuery] Guid? genderId,
+        [FromQuery] Guid? storeId, [FromQuery] Guid? categoryId, [FromQuery] Guid? brandId, [FromQuery] Guid? seasonId, [FromQuery] Guid? genderId, [FromQuery] DateOnly? asOfDate,
         CancellationToken cancellationToken) =>
-        Ok(await businessReportService.GetStockAgingAsync(new StockAgingFilter(storeId, categoryId, brandId, seasonId, genderId), cancellationToken));
+        Ok(await businessReportService.GetStockAgingAsync(new StockAgingFilter(storeId, categoryId, brandId, seasonId, genderId, asOfDate), cancellationToken));
 
     [HttpGet(ApiRoutes.BusinessReports.CutSize)]
     [RequirePermission(PermissionCodes.Reports.CutSizeReport.View)]

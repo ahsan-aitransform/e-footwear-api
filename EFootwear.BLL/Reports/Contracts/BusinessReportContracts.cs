@@ -128,11 +128,13 @@ public sealed record StockAgingRowResponse(
     decimal PieceCount,
     int OldestDays,
     long CostValueAmount,
-    long CostValueOver90Amount);
+    long CostValueOver90Amount,
+    string Sizes);
 
 public sealed record StockAgingResponse(Guid? StoreId, bool IsTruncated, IReadOnlyList<StockAgingRowResponse> Rows);
 
-public sealed record StockAgingFilter(Guid? StoreId, Guid? CategoryId, Guid? BrandId, Guid? SeasonId, Guid? GenderId);
+/// <summary>AsOfDate: the stock and its age at the end of that day; today when empty or later than today.</summary>
+public sealed record StockAgingFilter(Guid? StoreId, Guid? CategoryId, Guid? BrandId, Guid? SeasonId, Guid? GenderId, DateOnly? AsOfDate = null);
 
 /// <summary>
 /// One size of one stock audit, with everything the report shows. The book quantity is the stock now until the audit is posted, then the quantity the posting
