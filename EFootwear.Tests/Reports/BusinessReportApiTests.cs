@@ -191,6 +191,35 @@ public class BusinessReportApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task Cut_size_lists_the_articles_a_store_holds_with_a_size_missing()
+    {
+        var (scenario, a, _) = await ShopWithSalesAsync();
+        var full = await GetAsync(scenario.OwnerClient, ApiRoutes.BusinessReports.CutSize);
+        Assert.Empty(full.GetProperty("rows").EnumerateArray());
+
+        // a second size of the same article that the store has none of
+        await environment.Database.ExecuteAsOwnerAsync(
+            "insert into catalog.variants (company_id, product_id, color_id, size_group_id, size_code, barcode) "
+            + "select company_id, product_id, color_id, size_group_id, 'XX', barcode || '-XX' from catalog.variants where company_id = $1 and product_id = $2 limit 1",
+            scenario.CompanyId, a.ProductId);
+
+        var report = await GetAsync(scenario.OwnerClient, ApiRoutes.BusinessReports.CutSize);
+        var row = report.GetProperty("rows").EnumerateArray().Single();
+        Assert.Equal(a.ProductId, row.GetProperty("productId").GetGuid());
+        Assert.Equal("XX", row.GetProperty("missingSizes").GetString());
+        Assert.Equal(1, row.GetProperty("missingSizeCount").GetInt32());
+        Assert.Equal(2, row.GetProperty("totalSizeCount").GetInt32());
+        Assert.Equal(8, row.GetProperty("pieceCount").GetDecimal());
+        Assert.EndsWith("(8)", row.GetProperty("availableSizes").GetString());
+
+        var two = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.CutSize}?minimumMissingSizes=2");
+        Assert.Empty(two.GetProperty("rows").EnumerateArray());
+
+        var nothing = await scenario.SignInManagerWithPermissionsAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await nothing.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.CutSize}")).StatusCode);
+    }
+
+    [Fact]
     public async Task One_sale_report_permission_covers_every_sales_tab_and_stock_needs_its_own()
     {
         var (scenario, _, _) = await ShopWithSalesAsync();

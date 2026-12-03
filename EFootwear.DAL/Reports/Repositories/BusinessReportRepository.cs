@@ -274,6 +274,82 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         return new DeadStockResponse(storeId, minimumQuantitySold, isTruncated, items);
     }
 
+    public async Task<CutSizeResponse> GetCutSizeAsync(CutSizeFilter filter, int rowLimit, CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+        var companyId = currentUser.CompanyId;
+        var storeId = filter.StoreId;
+        var categoryId = filter.CategoryId;
+        var brandId = filter.BrandId;
+        var seasonId = filter.SeasonId;
+        var genderId = filter.GenderId;
+        var minimumMissing = filter.MinimumMissingSizes;
+        var fetchLimit = rowLimit + 1;
+
+        // The size run of an article is the sizes its active variants have. A store is looked at only for the articles it still holds some of.
+        var rows = await databaseContext.Database.SqlQuery<CutSizeRow>($"""
+            with run as (
+                select v.product_id, v.color_id, v.size_group_id, v.size_code, v.id as variant_id
+                  from catalog.variants v
+                  join catalog.products p on p.company_id = v.company_id and p.id = v.product_id
+                 where v.company_id = {companyId} and v.status = 'ACTIVE' and not v.is_deleted and not p.is_deleted
+                   and (cast({categoryId} as uuid) is null or p.category_id = cast({categoryId} as uuid))
+                   and (cast({brandId} as uuid) is null or p.brand_id = cast({brandId} as uuid))
+                   and (cast({seasonId} as uuid) is null or p.season_id = cast({seasonId} as uuid))
+                   and (cast({genderId} as uuid) is null or p.gender_id = cast({genderId} as uuid))
+            ), held as (
+                select distinct r.product_id, r.color_id, b.store_id
+                  from run r
+                  join inv.stock_balances b on b.company_id = {companyId} and b.variant_id = r.variant_id
+                 where b.qty_on_hand > 0
+                   and (cast({storeId} as uuid) is null or b.store_id = cast({storeId} as uuid))
+            ), sizes as (
+                select h.product_id, h.color_id, h.store_id, r.size_code, min(coalesce(z.sort_order, 0)) as sort_order,
+                       coalesce(sum(b.qty_on_hand), 0) as qty, coalesce(sum(b.qty_on_hand * b.avg_cost), 0) as cost_value
+                  from held h
+                  join run r on r.product_id = h.product_id and r.color_id is not distinct from h.color_id
+                  left join master.sizes z on z.company_id = {companyId} and z.size_group_id = r.size_group_id and z.size_code = r.size_code
+                  left join inv.stock_balances b on b.company_id = {companyId} and b.variant_id = r.variant_id and b.store_id = h.store_id
+                 group by h.product_id, h.color_id, h.store_id, r.size_code
+            )
+            select p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", c.name as "ColorName", s.id as "StoreId", s.name as "StoreName",
+                   string_agg(z.size_code || ' (' || cast(trim_scale(z.qty) as text) || ')', ', ' order by z.sort_order, z.size_code) filter (where z.qty > 0) as "AvailableSizes",
+                   string_agg(z.size_code, ', ' order by z.sort_order, z.size_code) filter (where z.qty <= 0) as "MissingSizes",
+                   cast(count(*) filter (where z.qty <= 0) as int) as "MissingSizeCount",
+                   cast(count(*) as int) as "TotalSizeCount",
+                   cast(coalesce(sum(z.qty) filter (where z.qty > 0), 0) as numeric) as "PieceCount",
+                   cast(coalesce(round(sum(z.cost_value) filter (where z.qty > 0)), 0) as bigint) as "CostValueAmount"
+              from sizes z
+              join catalog.products p on p.company_id = {companyId} and p.id = z.product_id
+              join core.stores s on s.company_id = {companyId} and s.id = z.store_id
+              left join master.colors c on c.company_id = {companyId} and c.id = z.color_id
+             group by p.id, p.code, p.name, z.color_id, c.name, s.id, s.name
+            having count(*) filter (where z.qty <= 0) >= {minimumMissing}
+             order by count(*) filter (where z.qty <= 0) desc, p.name, c.name, s.name
+             limit {fetchLimit}
+            """).ToListAsync(cancellationToken);
+
+        return new CutSizeResponse(storeId, rows.Count > rowLimit, rows.Take(rowLimit).Select(row => new CutSizeRowResponse(
+            row.ProductId, row.ProductCode, row.ProductName, row.ColorName, row.StoreId, row.StoreName, row.AvailableSizes ?? "", row.MissingSizes ?? "",
+            row.MissingSizeCount, row.TotalSizeCount, row.PieceCount, row.CostValueAmount)).ToList());
+    }
+
+    private sealed class CutSizeRow
+    {
+        public Guid ProductId { get; set; }
+        public string ProductCode { get; set; } = "";
+        public string ProductName { get; set; } = "";
+        public string? ColorName { get; set; }
+        public Guid StoreId { get; set; }
+        public string StoreName { get; set; } = "";
+        public string? AvailableSizes { get; set; }
+        public string? MissingSizes { get; set; }
+        public int MissingSizeCount { get; set; }
+        public int TotalSizeCount { get; set; }
+        public decimal PieceCount { get; set; }
+        public long CostValueAmount { get; set; }
+    }
+
     private sealed class DeadStockRow
     {
         public Guid ProductId { get; set; }

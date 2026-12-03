@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace E_Footwear_Api.Controllers.Reports;
 
-/// <summary>The Sales Report, Stock Position and Dead Stock. Read-only. Leaving <c>storeId</c> empty means "all stores the caller may see".</summary>
+/// <summary>The Sales Report, Stock Position, Cut Size and Dead Stock. Read-only. Leaving <c>storeId</c> empty means "all stores the caller may see".</summary>
 [ApiController]
 [Authorize(Policy = AuthorizationPolicies.CompanyUserOnly)]
 [Route(ApiRoutes.BusinessReports.Root)]
@@ -52,6 +52,13 @@ public sealed class BusinessReportsController(BusinessReportService businessRepo
         [FromQuery] Guid? storeId, [FromQuery] Guid? categoryId, [FromQuery] Guid? brandId, [FromQuery] Guid? seasonId, [FromQuery] Guid? genderId,
         [FromQuery] string? groupBy, CancellationToken cancellationToken) =>
         Ok(await businessReportService.GetStockPositionAsync(new StockPositionFilter(storeId, categoryId, brandId, seasonId, genderId, groupBy ?? "STORE"), cancellationToken));
+
+    [HttpGet(ApiRoutes.BusinessReports.CutSize)]
+    [RequirePermission(PermissionCodes.Reports.CutSizeReport.View)]
+    public async Task<ActionResult<CutSizeResponse>> GetCutSize(
+        [FromQuery] Guid? storeId, [FromQuery] Guid? categoryId, [FromQuery] Guid? brandId, [FromQuery] Guid? seasonId, [FromQuery] Guid? genderId,
+        [FromQuery] int? minimumMissingSizes, CancellationToken cancellationToken) =>
+        Ok(await businessReportService.GetCutSizeAsync(new CutSizeFilter(storeId, categoryId, brandId, seasonId, genderId, minimumMissingSizes ?? 1), cancellationToken));
 
     [HttpGet(ApiRoutes.BusinessReports.DeadStock)]
     [RequirePermission(PermissionCodes.Reports.DeadStockReport.View)]

@@ -93,3 +93,22 @@ public sealed record DeadStockRowResponse(
     long CostValueAmount);
 
 public sealed record DeadStockResponse(Guid? StoreId, decimal MinimumQuantitySold, bool IsTruncated, IReadOnlyList<DeadStockRowResponse> Rows);
+
+/// <summary>An article (a product in one colour) a store holds with a broken size run. <c>AvailableSizes</c> reads "40 (2), 41 (1)"; <c>MissingSizes</c> reads "39, 42".</summary>
+public sealed record CutSizeRowResponse(
+    Guid ProductId,
+    string ProductCode,
+    string ProductName,
+    string? ColorName,
+    Guid StoreId,
+    string StoreName,
+    string AvailableSizes,
+    string MissingSizes,
+    int MissingSizeCount,
+    int TotalSizeCount,
+    decimal PieceCount,
+    long CostValueAmount);
+
+public sealed record CutSizeResponse(Guid? StoreId, bool IsTruncated, IReadOnlyList<CutSizeRowResponse> Rows);
+
+public sealed record CutSizeFilter(Guid? StoreId, Guid? CategoryId, Guid? BrandId, Guid? SeasonId, Guid? GenderId, int MinimumMissingSizes);

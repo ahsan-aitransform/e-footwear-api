@@ -78,6 +78,14 @@ public sealed class BusinessReportService(IBusinessReportRepository reportReposi
         return reportRepository.GetDeadStockAsync(SavedTimeRange.Create(fromDate, fromTime, toDate, toTime), storeId, minimum, StockRowLimit, cancellationToken);
     }
 
+    public Task<CutSizeResponse> GetCutSizeAsync(CutSizeFilter filter, CancellationToken cancellationToken)
+    {
+        if (filter.MinimumMissingSizes < 1)
+            throw new DomainException(ErrorKind.Validation, "Enter 1 or more missing sizes.");
+        EnsureStoreScope(filter.StoreId);
+        return reportRepository.GetCutSizeAsync(filter, StockRowLimit, cancellationToken);
+    }
+
     private static void EnsureDateRange(DateOnly fromDate, DateOnly toDate)
     {
         if (fromDate > toDate)
