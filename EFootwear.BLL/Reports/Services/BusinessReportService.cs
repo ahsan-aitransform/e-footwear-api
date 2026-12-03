@@ -78,6 +78,12 @@ public sealed class BusinessReportService(IBusinessReportRepository reportReposi
         return reportRepository.GetDeadStockAsync(SavedTimeRange.Create(fromDate, fromTime, toDate, toTime), storeId, minimum, StockRowLimit, cancellationToken);
     }
 
+    public Task<StockAgingResponse> GetStockAgingAsync(StockAgingFilter filter, CancellationToken cancellationToken)
+    {
+        EnsureStoreScope(filter.StoreId);
+        return reportRepository.GetStockAgingAsync(filter, StockRowLimit, cancellationToken);
+    }
+
     public Task<CutSizeResponse> GetCutSizeAsync(CutSizeFilter filter, CancellationToken cancellationToken)
     {
         if (filter.MinimumMissingSizes < 1)

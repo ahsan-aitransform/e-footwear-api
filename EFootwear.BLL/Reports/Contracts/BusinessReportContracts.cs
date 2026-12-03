@@ -112,3 +112,24 @@ public sealed record CutSizeRowResponse(
 public sealed record CutSizeResponse(Guid? StoreId, bool IsTruncated, IReadOnlyList<CutSizeRowResponse> Rows);
 
 public sealed record CutSizeFilter(Guid? StoreId, Guid? CategoryId, Guid? BrandId, Guid? SeasonId, Guid? GenderId, int MinimumMissingSizes);
+
+/// <summary>The pieces of a product one store holds, split by how many days ago they arrived there, assuming the oldest pieces leave first.</summary>
+public sealed record StockAgingRowResponse(
+    Guid ProductId,
+    string ProductCode,
+    string ProductName,
+    Guid StoreId,
+    string StoreName,
+    decimal PiecesUpTo30,
+    decimal Pieces31To60,
+    decimal Pieces61To90,
+    decimal Pieces91To180,
+    decimal PiecesOver180,
+    decimal PieceCount,
+    int OldestDays,
+    long CostValueAmount,
+    long CostValueOver90Amount);
+
+public sealed record StockAgingResponse(Guid? StoreId, bool IsTruncated, IReadOnlyList<StockAgingRowResponse> Rows);
+
+public sealed record StockAgingFilter(Guid? StoreId, Guid? CategoryId, Guid? BrandId, Guid? SeasonId, Guid? GenderId);

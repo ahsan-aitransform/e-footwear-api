@@ -287,6 +287,7 @@ public static class ApiRoutes
         public const string StockPosition = "stock-position";
         public const string DeadStock = "dead-stock";
         public const string CutSize = "cut-size";
+        public const string StockAging = "stock-aging";
     }
 
     /// <summary>Closing and reopening months of the books (Part 15).</summary>

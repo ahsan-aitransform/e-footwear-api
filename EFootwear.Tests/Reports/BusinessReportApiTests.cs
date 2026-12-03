@@ -191,6 +191,23 @@ public class BusinessReportApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task Stock_aging_splits_the_pieces_in_hand_by_the_days_since_they_arrived()
+    {
+        var (scenario, a, _) = await ShopWithSalesAsync();
+
+        var fresh = (await GetAsync(scenario.OwnerClient, ApiRoutes.BusinessReports.StockAging)).GetProperty("rows").EnumerateArray()
+            .Single(row => row.GetProperty("productId").GetGuid() == a.ProductId);
+        Assert.Equal(8, fresh.GetProperty("pieceCount").GetDecimal());
+        Assert.Equal(8, fresh.GetProperty("piecesUpTo30").GetDecimal());
+        Assert.Equal(0, fresh.GetProperty("costValueOver90Amount").GetInt64());
+
+        var nothing = await scenario.SignInManagerWithPermissionsAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await nothing.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.StockAging}")).StatusCode);
+        var allowed = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Reports.AgingReport.View);
+        Assert.Equal(HttpStatusCode.OK, (await allowed.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.StockAging}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Cut_size_lists_the_articles_a_store_holds_with_a_size_missing()
     {
         var (scenario, a, _) = await ShopWithSalesAsync();

@@ -334,6 +334,97 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
             row.MissingSizeCount, row.TotalSizeCount, row.PieceCount, row.CostValueAmount)).ToList());
     }
 
+    public async Task<StockAgingResponse> GetStockAgingAsync(StockAgingFilter filter, int rowLimit, CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+        var companyId = currentUser.CompanyId;
+        var storeId = filter.StoreId;
+        var categoryId = filter.CategoryId;
+        var brandId = filter.BrandId;
+        var seasonId = filter.SeasonId;
+        var genderId = filter.GenderId;
+        var fetchLimit = rowLimit + 1;
+
+        // The pieces in hand are the newest ones received (oldest leave first). Goods a customer brought back or a voided sale are not new arrivals. Pieces no
+        // arrival accounts for are as old as the first movement of that size in the store.
+        var rows = await databaseContext.Database.SqlQuery<StockAgingRow>($"""
+            with today as (
+                select cast(timezone(co.timezone, now()) as date) as day from platform.companies co where co.id = {companyId}
+            ), stock as (
+                select b.store_id, b.variant_id, v.product_id, b.qty_on_hand as on_hand, b.avg_cost
+                  from inv.stock_balances b
+                  join catalog.variants v on v.company_id = b.company_id and v.id = b.variant_id
+                  join catalog.products p on p.company_id = v.company_id and p.id = v.product_id
+                 where b.company_id = {companyId} and b.qty_on_hand > 0
+                   and (cast({storeId} as uuid) is null or b.store_id = cast({storeId} as uuid))
+                   and (cast({categoryId} as uuid) is null or p.category_id = cast({categoryId} as uuid))
+                   and (cast({brandId} as uuid) is null or p.brand_id = cast({brandId} as uuid))
+                   and (cast({seasonId} as uuid) is null or p.season_id = cast({seasonId} as uuid))
+                   and (cast({genderId} as uuid) is null or p.gender_id = cast({genderId} as uuid))
+            ), arrivals as (
+                select l.store_id, l.variant_id, l.txn_date, l.qty,
+                       coalesce(sum(l.qty) over (partition by l.store_id, l.variant_id order by l.txn_at desc, l.id desc
+                                                 rows between unbounded preceding and 1 preceding), 0) as newer
+                  from inv.stock_ledger l
+                  join stock s on s.store_id = l.store_id and s.variant_id = l.variant_id
+                 where l.company_id = {companyId} and l.qty > 0
+                   and l.doc_type in ('OPENING', 'PURCHASE', 'TRANSFER_IN', 'TRANSFER_FOUND', 'ADJUSTMENT', 'AUDIT')
+            ), taken as (
+                select s.store_id, s.variant_id, a.txn_date, least(a.qty, s.on_hand - a.newer) as qty
+                  from stock s
+                  join arrivals a on a.store_id = s.store_id and a.variant_id = s.variant_id and a.newer < s.on_hand
+            ), unexplained as (
+                select s.store_id, s.variant_id,
+                       (select min(l.txn_date) from inv.stock_ledger l
+                         where l.company_id = {companyId} and l.store_id = s.store_id and l.variant_id = s.variant_id) as txn_date,
+                       s.on_hand - coalesce((select sum(t.qty) from taken t where t.store_id = s.store_id and t.variant_id = s.variant_id), 0) as qty
+                  from stock s
+            ), aged as (
+                select x.store_id, x.variant_id, x.qty, greatest(coalesce((select day from today) - x.txn_date, 9999), 0) as days
+                  from (select * from taken union all select * from unexplained where qty > 0) x
+            )
+            select p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", st.id as "StoreId", st.name as "StoreName",
+                   cast(coalesce(sum(a.qty) filter (where a.days <= 30), 0) as numeric) as "PiecesUpTo30",
+                   cast(coalesce(sum(a.qty) filter (where a.days between 31 and 60), 0) as numeric) as "Pieces31To60",
+                   cast(coalesce(sum(a.qty) filter (where a.days between 61 and 90), 0) as numeric) as "Pieces61To90",
+                   cast(coalesce(sum(a.qty) filter (where a.days between 91 and 180), 0) as numeric) as "Pieces91To180",
+                   cast(coalesce(sum(a.qty) filter (where a.days > 180), 0) as numeric) as "PiecesOver180",
+                   cast(sum(a.qty) as numeric) as "PieceCount",
+                   cast(max(a.days) as int) as "OldestDays",
+                   cast(round(sum(a.qty * s.avg_cost)) as bigint) as "CostValueAmount",
+                   cast(coalesce(round(sum(a.qty * s.avg_cost) filter (where a.days > 90)), 0) as bigint) as "CostValueOver90Amount"
+              from aged a
+              join stock s on s.store_id = a.store_id and s.variant_id = a.variant_id
+              join catalog.products p on p.company_id = {companyId} and p.id = s.product_id
+              join core.stores st on st.company_id = {companyId} and st.id = a.store_id
+             group by p.id, p.code, p.name, st.id, st.name
+             order by max(a.days) desc, sum(a.qty * s.avg_cost) desc, p.name, st.name
+             limit {fetchLimit}
+            """).ToListAsync(cancellationToken);
+
+        return new StockAgingResponse(storeId, rows.Count > rowLimit, rows.Take(rowLimit).Select(row => new StockAgingRowResponse(
+            row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName, row.PiecesUpTo30, row.Pieces31To60, row.Pieces61To90,
+            row.Pieces91To180, row.PiecesOver180, row.PieceCount, row.OldestDays, row.CostValueAmount, row.CostValueOver90Amount)).ToList());
+    }
+
+    private sealed class StockAgingRow
+    {
+        public Guid ProductId { get; set; }
+        public string ProductCode { get; set; } = "";
+        public string ProductName { get; set; } = "";
+        public Guid StoreId { get; set; }
+        public string StoreName { get; set; } = "";
+        public decimal PiecesUpTo30 { get; set; }
+        public decimal Pieces31To60 { get; set; }
+        public decimal Pieces61To90 { get; set; }
+        public decimal Pieces91To180 { get; set; }
+        public decimal PiecesOver180 { get; set; }
+        public decimal PieceCount { get; set; }
+        public int OldestDays { get; set; }
+        public long CostValueAmount { get; set; }
+        public long CostValueOver90Amount { get; set; }
+    }
+
     private sealed class CutSizeRow
     {
         public Guid ProductId { get; set; }
