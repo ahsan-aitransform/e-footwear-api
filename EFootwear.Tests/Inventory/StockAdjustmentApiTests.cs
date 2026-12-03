@@ -7,7 +7,7 @@ using EFootwear.Domain.Security.Permissions;
 using EFootwear.Tests.Catalogue;
 using EFootwear.Tests.Infrastructure;
 using EFootwear.Tests.MasterData;
-using static EFootwear.Tests.Accounting.VoucherTestHelpers;
+using static EFootwear.Tests.Accounting.AccountingTestHelpers;
 using static EFootwear.Tests.Inventory.InventoryTestHelpers;
 
 namespace EFootwear.Tests.Inventory;

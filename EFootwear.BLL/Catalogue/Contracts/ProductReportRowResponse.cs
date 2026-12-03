@@ -11,6 +11,7 @@ public sealed record ProductReportRowResponse(
     string ProductName,
     long PurchasePrice,
     long SalePrice,
+    string VendorName,
     string? BrandName,
     string? SeasonName,
     string? ColorName,

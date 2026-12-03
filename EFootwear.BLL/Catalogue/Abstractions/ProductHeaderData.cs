@@ -6,6 +6,7 @@ public sealed record ProductHeaderData(
     string? NameUrdu,
     Guid DepartmentId,
     Guid CategoryId,
+    Guid VendorId,
     Guid? BrandId,
     Guid? SeasonId,
     Guid? GenderId,

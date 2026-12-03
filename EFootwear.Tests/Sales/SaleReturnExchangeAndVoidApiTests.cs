@@ -5,7 +5,7 @@ using EFootwear.Tests.Catalogue;
 using EFootwear.Tests.Infrastructure;
 using EFootwear.Tests.MasterData;
 using EFootwear.Tests.Contacts;
-using static EFootwear.Tests.Accounting.VoucherTestHelpers;
+using static EFootwear.Tests.Accounting.AccountingTestHelpers;
 using static EFootwear.Tests.Sales.SalesTestHelpers;
 
 namespace EFootwear.Tests.Sales;

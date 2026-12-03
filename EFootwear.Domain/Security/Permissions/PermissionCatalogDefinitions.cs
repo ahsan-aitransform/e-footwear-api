@@ -85,13 +85,7 @@ internal static class PermissionCatalogDefinitions
             .Screen("COMPANY_PURCHASE_ORDER", "Company Purchase Order", PermissionActionSets.Entry)
             .Screen("VIEW_ORDERS", "View Orders", PermissionActionSets.List);
 
-        builder.Module("VOUCHER", "Voucher")
-            .Screen("PAYMENT_VOUCHER", "Payment Voucher", PermissionActionSets.EntryWithApproval)
-            .Screen("RECEIPT_VOUCHER", "Receipt Voucher", PermissionActionSets.EntryWithApproval)
-            .Screen("EXPENSE_VOUCHER", "Expense Voucher", PermissionActionSets.EntryWithApproval)
-            .Screen("JOURNAL_VOUCHER", "Journal Voucher", PermissionActionSets.EntryWithApproval)
-            .Screen("VIEW_VOUCHER", "View Voucher", PermissionActionSets.List)
-            .Screen("VOUCHER_REPORT", "Voucher Report", PermissionActionSets.Report)
+        builder.Module("VOUCHER", "Cash and Periods")
             // Part 15: accounting periods (closing a month) and the cash and bank balances of cash management.
             .Screen("ACCOUNTING_PERIODS", "Accounting Periods", PermissionActionSets.Approval)
             .Screen("CASH_AND_BANK_BALANCES", "Cash and Bank Balances", PermissionActionSets.Report);
@@ -259,8 +253,6 @@ internal static class PermissionCatalogDefinitions
                 ("CLAIM_APPROVE", "Approve product claims"),
                 ("STOCK_EXCEPTION_RESOLVE", "Resolve stock shortfalls from offline and Shopify sales"))
             .RestrictedOperationGroup("ACCOUNTING", "Accounting and Cash",
-                ("VOUCHER_POST", "Post vouchers"),
-                ("VOUCHER_DELETE", "Void vouchers"),
                 ("OPENING_BALANCE", "Enter opening balances"))
             .RestrictedOperationGroup("EXPENSES_AND_PAYROLL", "Expenses, Payroll and Commissions",
                 ("EXPENSE_RECORD", "Record expenses"),

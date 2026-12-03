@@ -4,7 +4,7 @@ namespace EFootwear.Domain.Core;
 /// The document number series of core.number_series (column series_code). Every module that numbers a document calls
 /// <c>core.next_number(company, store, series_code[, period])</c> with one of these constants, so the Document Numbering screen
 /// and the module always talk about the same series. The names follow the document types in the schema (sales.invoices.doc_type,
-/// acct.vouchers.voucher_type, inv.documents.doc_type, orders.orders.order_type, inv.transfers).
+/// inv.documents.doc_type, orders.orders.order_type, inv.transfers).
 /// </summary>
 public static class DocumentNumberSeriesCodes
 {
@@ -12,10 +12,6 @@ public static class DocumentNumberSeriesCodes
     public const string SaleReturnInvoice = "SALE_RETURN_INVOICE";
     public const string PurchaseInvoice = "PURCHASE_INVOICE";
     public const string PurchaseReturnInvoice = "PURCHASE_RETURN_INVOICE";
-    public const string PaymentVoucher = "PAYMENT_VOUCHER";
-    public const string ReceiptVoucher = "RECEIPT_VOUCHER";
-    public const string ExpenseVoucher = "EXPENSE_VOUCHER";
-    public const string JournalVoucher = "JOURNAL_VOUCHER";
     public const string StockAdjustment = "STOCK_ADJUSTMENT";
     public const string StockAudit = "STOCK_AUDIT";
     public const string ProductClaim = "PRODUCT_CLAIM";
@@ -33,7 +29,6 @@ public static class DocumentNumberSeriesCodes
     public static readonly IReadOnlyList<string> All =
     [
         SaleInvoice, SaleReturnInvoice, PurchaseInvoice, PurchaseReturnInvoice,
-        PaymentVoucher, ReceiptVoucher, ExpenseVoucher, JournalVoucher,
         StockAdjustment, StockAudit, ProductClaim, StockTransfer,
         SaleOrder, SaleReturnOrder, PurchaseOrder, PurchaseReturnOrder, VendorPurchaseOrder, CompanyPurchaseOrder,
         ProductCode,

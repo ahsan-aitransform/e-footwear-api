@@ -16,37 +16,24 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
 {
     private const int TopGroupCount = 10;
 
-    // A sale line records its category, gender, season and salesman, but no vendor. A product's vendor is the preferred one among its vendor articles, or else
-    // the vendor of its latest posted purchase bill.
+    // A sale line records its category, gender, season and salesman, but no vendor: that is the vendor of its product.
     private const string SalesLinesCte = """
-        with product_vendors as (
-            select p.id as product_id, coalesce(
-                       (select va.vendor_id from purch.vendor_articles va
-                         where va.company_id = p.company_id and va.product_id = p.id and va.is_preferred and va.is_active limit 1),
-                       (select pi.vendor_id from purch.invoice_lines pl
-                          join purch.invoices pi on pi.company_id = pl.company_id and pi.id = pl.invoice_id
-                          join catalog.variants pv on pv.company_id = pl.company_id and pv.id = pl.variant_id
-                         where pl.company_id = p.company_id and pv.product_id = p.id and pi.doc_type = 'PURCHASE' and pi.status = 'POSTED'
-                         order by pi.bill_date desc, pi.created_at desc limit 1)) as vendor_id
-              from catalog.products p
-             where p.company_id = {0}
-        ),
+        with
         lines as (
             select il.invoice_id, il.store_id, il.doc_type, il.product_id, il.category_id, il.gender_id, il.season_id, il.qty, il.list_price,
                    il.discount_amount, il.net_amount, il.cost_amount, coalesce(il.salesman_staff_id, i.salesman_staff_id) as salesman_id,
                    i.invoice_no, i.salesman_staff_id as bill_salesman_id, timezone(co.timezone, i.occurred_at) as occurred_at,
-                   p.name as product_name, p.code as product_code, v.vendor_id
+                   p.name as product_name, p.code as product_code, p.vendor_id
               from sales.invoice_lines il
               join sales.invoices i on i.company_id = il.company_id and i.id = il.invoice_id and i.sale_date = il.sale_date
               join platform.companies co on co.id = il.company_id
               join catalog.products p on p.company_id = il.company_id and p.id = il.product_id
-              left join product_vendors v on v.product_id = il.product_id
              where il.company_id = {0} and i.status = 'POSTED'
                and (cast({1} as timestamp) is null or timezone(co.timezone, i.occurred_at) >= cast({1} as timestamp))
                and (cast({2} as timestamp) is null or timezone(co.timezone, i.occurred_at) < cast({2} as timestamp))
                and (cast({3} as uuid) is null or il.store_id = cast({3} as uuid))
                and (cast({4} as text) is null or p.name ilike cast({4} as text) or p.code ilike cast({4} as text))
-               and (cast({5} as uuid) is null or v.vendor_id = cast({5} as uuid))
+               and (cast({5} as uuid) is null or p.vendor_id = cast({5} as uuid))
                and (cast({6} as uuid) is null or il.category_id = cast({6} as uuid))
                and (cast({7} as uuid) is null or il.gender_id = cast({7} as uuid))
                and (cast({8} as uuid) is null or il.season_id = cast({8} as uuid))

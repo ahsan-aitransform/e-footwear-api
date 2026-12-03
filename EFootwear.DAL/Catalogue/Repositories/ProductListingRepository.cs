@@ -31,6 +31,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         .Allow("salePrice", row => row.SalePrice)
         .Allow("department", row => row.DepartmentName)
         .Allow("category", row => row.CategoryName)
+        .Allow("vendor", row => row.VendorName)
         .AllowWithEmptyLast("brand", row => row.BrandName == null, row => row.BrandName)
         .AllowWithEmptyLast("gender", row => row.GenderName == null, row => row.GenderName)
         .AllowWithEmptyLast("season", row => row.SeasonName == null, row => row.SeasonName)
@@ -83,7 +84,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
                    p.name as "ProductName", p.name_ur as "ProductNameUrdu", u.name as "UnitName", v.size_code as "SizeCode", col.name as "ColorName",
                    coalesce(stock.quantity, 0) as "StockQuantity", vp.purchase_price as "PurchasePrice", {salePrice} as "SalePrice",
                    {discountPercent} as "DiscountPercent", {discountAmount} as "DiscountAmount",
-                   d.name as "DepartmentName", c.name as "CategoryName", b.name as "BrandName", g.name as "GenderName", s.name as "SeasonName",
+                   d.name as "DepartmentName", c.name as "CategoryName", vn.name as "VendorName", b.name as "BrandName", g.name as "GenderName", s.name as "SeasonName",
                    case when p.status = 'ACTIVE' then v.status else p.status end as "Status",
                    pb.name as "PriceBandName", pb.min_price as "PriceBandMinimum", {NaturalSizeSql.NumberColumn}
             from catalog.variants v
@@ -92,6 +93,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             {PriceBandSql.Join}
             join master.departments d on d.company_id = p.company_id and d.id = p.department_id
             join master.categories c on c.company_id = p.company_id and c.id = p.category_id
+            join contacts.vendors vn on vn.company_id = p.company_id and vn.id = p.vendor_id
             left join master.brands b on b.company_id = p.company_id and b.id = p.brand_id
             left join master.genders g on g.company_id = p.company_id and g.id = p.gender_id
             left join master.seasons s on s.company_id = p.company_id and s.id = p.season_id
@@ -249,7 +251,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         var rows = databaseContext.Database.SqlQueryRaw<ProductReportRow>($"""
             select count(*) over() as "TotalCount", p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName",
                    max(vp.purchase_price) as "PurchasePrice", max(coalesce(so.sale_price, vp.sale_price)) as "SalePrice",
-                   b.name as "BrandName", s.name as "SeasonName",
+                   vn.name as "VendorName", b.name as "BrandName", s.name as "SeasonName",
                    (select string_agg(distinct col.name, ', ' order by col.name) from catalog.variants cv
                       join master.colors col on col.company_id = cv.company_id and col.id = cv.color_id
                      where cv.company_id = p.company_id and cv.product_id = p.id and not cv.is_deleted) as "ColorName",
@@ -264,13 +266,14 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             left join inv.stock_balances sb on sb.company_id = v.company_id and sb.variant_id = v.id and sb.store_id = st.id
             left join master.brands b on b.company_id = p.company_id and b.id = p.brand_id
             left join master.seasons s on s.company_id = p.company_id and s.id = p.season_id
+            join contacts.vendors vn on vn.company_id = p.company_id and vn.id = p.vendor_id
             where {where}
-            group by p.company_id, p.id, p.code, p.name, b.name, s.name, st.id, st.name
+            group by p.company_id, p.id, p.code, p.name, vn.name, b.name, s.name, st.id, st.name
             """, parameters.ToArray());
         return await rows.ToCursorPageAsync(
             new CursorOrder<ProductReportRow>().Ascending(row => row.ProductName).Ascending(row => row.ProductId).Ascending(row => row.StoreName)
                                                .Ascending(row => row.StoreId),
-            pageRequest, row => row.TotalCount, row => new ProductReportRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.PurchasePrice, row.SalePrice, row.BrandName,
+            pageRequest, row => row.TotalCount, row => new ProductReportRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.PurchasePrice, row.SalePrice, row.VendorName, row.BrandName,
                                                                     row.SeasonName, row.ColorName, row.StoreId, row.StoreName, row.StockQuantity, row.PriceBandName), cancellationToken);
     }
 
@@ -314,7 +317,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         return new ProductVariantListItemResponse(row.ProductId, row.VariantId, row.ProductCode, row.Barcode, row.ProductName, row.ProductNameUrdu, row.UnitName,
             row.SizeCode, row.ColorName, row.StockQuantity, row.PurchasePrice, row.SalePrice, row.DiscountPercent, row.DiscountAmount, netPrice,
             ProductPricingFormulas.MarginPercent(netPrice, row.PurchasePrice), ProductPricingFormulas.MarkupPercent(netPrice, row.PurchasePrice),
-            row.DepartmentName, row.CategoryName, row.BrandName, row.GenderName, row.SeasonName, row.Status, row.PriceBandName);
+            row.DepartmentName, row.CategoryName, row.VendorName, row.BrandName, row.GenderName, row.SeasonName, row.Status, row.PriceBandName);
     }
 
     private sealed class VariantListRow
@@ -339,6 +342,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         public long DiscountAmount { get; set; }
         public string DepartmentName { get; set; } = "";
         public string CategoryName { get; set; } = "";
+        public string VendorName { get; set; } = "";
         public string? BrandName { get; set; }
         public string? GenderName { get; set; }
         public string? SeasonName { get; set; }
@@ -390,6 +394,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         public string ProductName { get; set; } = "";
         public long PurchasePrice { get; set; }
         public long SalePrice { get; set; }
+        public string VendorName { get; set; } = "";
         public string? BrandName { get; set; }
         public string? SeasonName { get; set; }
         public string? ColorName { get; set; }

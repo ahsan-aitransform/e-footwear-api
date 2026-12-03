@@ -16,6 +16,7 @@ public sealed class Product : IHasRowVersion
     public string? NameUrdu { get; set; }
     public Guid DepartmentId { get; set; }
     public Guid CategoryId { get; set; }
+    public Guid VendorId { get; set; }
     public Guid? BrandId { get; set; }
     public Guid? SeasonId { get; set; }
     public Guid? GenderId { get; set; }

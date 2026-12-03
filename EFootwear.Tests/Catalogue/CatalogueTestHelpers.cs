@@ -7,7 +7,7 @@ using EFootwear.Tests.MasterData;
 namespace EFootwear.Tests.Catalogue;
 
 /// <summary>The master data a test product needs: one value of each classification, two colours.</summary>
-public sealed record CatalogueLookups(Guid DepartmentId, Guid CategoryId, Guid BrandId, Guid GenderId, Guid SeasonId, Guid UnitId, Guid BlackColorId, Guid BrownColorId);
+public sealed record CatalogueLookups(Guid DepartmentId, Guid CategoryId, Guid BrandId, Guid GenderId, Guid SeasonId, Guid UnitId, Guid BlackColorId, Guid BrownColorId, Guid VendorId);
 
 /// <summary>Builders and database helpers shared by the catalogue integration tests.</summary>
 public static class CatalogueTestHelpers
@@ -35,7 +35,8 @@ public static class CatalogueTestHelpers
             await CreateMasterItemAsync(ownerClient, ApiRoutes.MasterData.Seasons, "Summer"),
             await CreateMasterItemAsync(ownerClient, ApiRoutes.MasterData.Units, "Pair"),
             await CreateMasterItemAsync(ownerClient, ApiRoutes.MasterData.Colors, "Black"),
-            await CreateMasterItemAsync(ownerClient, ApiRoutes.MasterData.Colors, "Brown"));
+            await CreateMasterItemAsync(ownerClient, ApiRoutes.MasterData.Colors, "Brown"),
+            (await OwnerCompanyScenario.PostJsonAsync(ownerClient, TestScenarioBuilder.Url(ApiRoutes.Vendors.Root), new { name = "Shoe Supplier", phone = "03001112222", statusCode = "ACTIVE" })).GetProperty("id").GetGuid());
     }
 
     public static async Task<Guid> CreateCategoryAsync(HttpClient ownerClient, Guid departmentId, string name) =>
@@ -51,7 +52,7 @@ public static class CatalogueTestHelpers
                                      Guid? categoryId = null, Guid? brandId = null) =>
         new
         {
-            name, nameUrdu = (string?)null, departmentId = lookups.DepartmentId, categoryId = categoryId ?? lookups.CategoryId, brandId = brandId ?? lookups.BrandId,
+            name, nameUrdu = (string?)null, departmentId = lookups.DepartmentId, categoryId = categoryId ?? lookups.CategoryId, vendorId = lookups.VendorId, brandId = brandId ?? lookups.BrandId,
             seasonId = lookups.SeasonId, genderId = lookups.GenderId, productTypeId = (Guid?)null, unitId = lookups.UnitId, locationId = (Guid?)null,
             weight = (decimal?)null, description = (string?)null, taxRate = 0m, taxCode = (string?)null, status, variants, rowVersion,
         };

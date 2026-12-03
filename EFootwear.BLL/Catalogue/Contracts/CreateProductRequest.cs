@@ -6,6 +6,7 @@ public sealed record CreateProductRequest(
     string? NameUrdu,
     Guid DepartmentId,
     Guid CategoryId,
+    Guid VendorId,
     Guid? BrandId,
     Guid? SeasonId,
     Guid? GenderId,

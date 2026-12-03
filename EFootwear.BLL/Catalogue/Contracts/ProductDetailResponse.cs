@@ -8,6 +8,8 @@ public sealed record ProductDetailResponse(
     string? NameUrdu,
     Guid DepartmentId,
     Guid CategoryId,
+    Guid VendorId,
+    string VendorName,
     Guid? BrandId,
     Guid? SeasonId,
     Guid? GenderId,

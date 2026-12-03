@@ -4,6 +4,7 @@ using EFootwear.BLL.Catalogue.Abstractions;
 using EFootwear.BLL.Catalogue.Contracts;
 using EFootwear.BLL.Common.Spreadsheet;
 using EFootwear.BLL.MasterData.Abstractions;
+using EFootwear.BLL.Vendors.Abstractions;
 using EFootwear.Domain.Catalogue;
 using EFootwear.Domain.Common;
 using EFootwear.Domain.MasterData;
@@ -13,7 +14,7 @@ namespace EFootwear.BLL.Catalogue.Services;
 
 /// <summary>
 /// New products from an Excel (.xlsx) or .csv file: the first row names the columns, every other row is one size, and rows with the same product
-/// name are one product. Lists (department, category, brand ...) are named as they appear in Settings and are never created from a file. A product
+/// name are one product. Lists (department, category, brand ...) and the vendor are named as they appear in Settings and View Vendors and are never created from a file. A product
 /// name that already exists is refused, so uploading a file twice creates nothing twice. Either every product of the file is created, in one
 /// transaction and by the same rules as the New Product screen, or none.
 /// </summary>
@@ -22,6 +23,7 @@ public sealed class ProductImportService(
     IProductRepository productRepository,
     IMasterListRepository masterListRepository,
     ICategoryRepository categoryRepository,
+    IVendorRepository vendorRepository,
     IPricingEngineRepository pricingEngineRepository,
     ICurrentUser currentUser,
     IUnitOfWork unitOfWork,
@@ -30,15 +32,15 @@ public sealed class ProductImportService(
     public const int MaximumDataRows = 2000;
     public const string TemplateFileName = "new-products-template.xlsx";
 
-    private const string Name = "Product Name", NameUrdu = "Product Name (Urdu)", Department = "Department", Category = "Category", Brand = "Brand",
+    private const string Name = "Product Name", NameUrdu = "Product Name (Urdu)", Department = "Department", Category = "Category", Vendor = "Vendor", Brand = "Brand",
         Season = "Season", Gender = "Gender", ProductType = "Product Type", Unit = "Unit", Location = "Location", Colour = "Colour",
         SizeGroup = "Size Group", Size = "Size", Barcode = "Barcode", PurchasePrice = "Purchase Price", SalePrice = "Sale Price", Description = "Description";
 
     private static readonly string[] Headings =
-        [Name, NameUrdu, Department, Category, Brand, Season, Gender, ProductType, Unit, Location, Colour, SizeGroup, Size, Barcode, PurchasePrice, SalePrice, Description];
-    private static readonly string[] RequiredHeadings = [Name, Department, Category, Size, PurchasePrice, SalePrice];
+        [Name, NameUrdu, Department, Category, Vendor, Brand, Season, Gender, ProductType, Unit, Location, Colour, SizeGroup, Size, Barcode, PurchasePrice, SalePrice, Description];
+    private static readonly string[] RequiredHeadings = [Name, Department, Category, Vendor, Size, PurchasePrice, SalePrice];
     /// <summary>The columns that describe the product; the others describe one size. A later row of a product may leave them empty.</summary>
-    private static readonly string[] ProductHeadings = [NameUrdu, Department, Category, Brand, Season, Gender, ProductType, Unit, Location, Description];
+    private static readonly string[] ProductHeadings = [NameUrdu, Department, Category, Vendor, Brand, Season, Gender, ProductType, Unit, Location, Description];
 
     public static byte[] BuildTemplate() => SpreadsheetWriter.WriteWorkbook("Products", [Headings]);
 
@@ -91,6 +93,22 @@ public sealed class ProductImportService(
                  })
             optionalLists[heading] = await ListIdsByNameAsync(definition, cancellationToken);
         var categoriesByDepartment = new Dictionary<Guid, IReadOnlyDictionary<string, Guid>>();
+
+        var vendorIds = new Dictionary<string, Guid?>(StringComparer.OrdinalIgnoreCase);
+
+        async Task<Guid> FindVendorAsync(ImportRow row, string name)
+        {
+            if (name.Length == 0)
+            {
+                Report(row, "The vendor is required.");
+                return default;
+            }
+            if (!vendorIds.TryGetValue(name, out var id))
+                vendorIds[name] = id = (await vendorRepository.LookupAsync(name, 50, cancellationToken))
+                    .FirstOrDefault(vendor => vendor.Name.Trim().Equals(name, StringComparison.OrdinalIgnoreCase))?.Id;
+            if (id is null) Report(row, $"Vendor \"{name}\" is not an active vendor.");
+            return id ?? default;
+        }
 
         Guid? Find(ImportRow row, string heading, string value)
         {
@@ -156,7 +174,7 @@ public sealed class ProductImportService(
             var description = ProductRules.NormalizeDescription(values[Description]);
             Check(first, () => ProductRules.EnsureValidHeader(group.Key, nameUrdu, description, null, 0, null, ProductStatusCodes.Active));
 
-            var request = new CreateProductRequest(group.Key, nameUrdu, departmentId, categoryId,
+            var request = new CreateProductRequest(group.Key, nameUrdu, departmentId, categoryId, await FindVendorAsync(first, values[Vendor]),
                 Find(first, Brand, values[Brand]), Find(first, Season, values[Season]), Find(first, Gender, values[Gender]),
                 Find(first, ProductType, values[ProductType]), Find(first, Unit, values[Unit]), Find(first, Location, values[Location]),
                 null, description, 0, null, ProductStatusCodes.Active, variants);

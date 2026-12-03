@@ -438,69 +438,9 @@ public static class PermissionCodes
             public const string Export = "ORDERS.VIEW_ORDERS.EXPORT";
         }
     }
-    /// <summary>Voucher</summary>
+    /// <summary>Cash and Periods</summary>
     public static class Voucher
     {
-        /// <summary>Payment Voucher</summary>
-        public static class PaymentVoucher
-        {
-            public const string View = "VOUCHER.PAYMENT_VOUCHER.VIEW";
-            public const string Add = "VOUCHER.PAYMENT_VOUCHER.ADD";
-            public const string Edit = "VOUCHER.PAYMENT_VOUCHER.EDIT";
-            public const string Delete = "VOUCHER.PAYMENT_VOUCHER.DELETE";
-            public const string Print = "VOUCHER.PAYMENT_VOUCHER.PRINT";
-            public const string Export = "VOUCHER.PAYMENT_VOUCHER.EXPORT";
-            public const string Approve = "VOUCHER.PAYMENT_VOUCHER.APPROVE";
-        }
-        /// <summary>Receipt Voucher</summary>
-        public static class ReceiptVoucher
-        {
-            public const string View = "VOUCHER.RECEIPT_VOUCHER.VIEW";
-            public const string Add = "VOUCHER.RECEIPT_VOUCHER.ADD";
-            public const string Edit = "VOUCHER.RECEIPT_VOUCHER.EDIT";
-            public const string Delete = "VOUCHER.RECEIPT_VOUCHER.DELETE";
-            public const string Print = "VOUCHER.RECEIPT_VOUCHER.PRINT";
-            public const string Export = "VOUCHER.RECEIPT_VOUCHER.EXPORT";
-            public const string Approve = "VOUCHER.RECEIPT_VOUCHER.APPROVE";
-        }
-        /// <summary>Expense Voucher</summary>
-        public static class ExpenseVoucher
-        {
-            public const string View = "VOUCHER.EXPENSE_VOUCHER.VIEW";
-            public const string Add = "VOUCHER.EXPENSE_VOUCHER.ADD";
-            public const string Edit = "VOUCHER.EXPENSE_VOUCHER.EDIT";
-            public const string Delete = "VOUCHER.EXPENSE_VOUCHER.DELETE";
-            public const string Print = "VOUCHER.EXPENSE_VOUCHER.PRINT";
-            public const string Export = "VOUCHER.EXPENSE_VOUCHER.EXPORT";
-            public const string Approve = "VOUCHER.EXPENSE_VOUCHER.APPROVE";
-        }
-        /// <summary>Journal Voucher</summary>
-        public static class JournalVoucher
-        {
-            public const string View = "VOUCHER.JOURNAL_VOUCHER.VIEW";
-            public const string Add = "VOUCHER.JOURNAL_VOUCHER.ADD";
-            public const string Edit = "VOUCHER.JOURNAL_VOUCHER.EDIT";
-            public const string Delete = "VOUCHER.JOURNAL_VOUCHER.DELETE";
-            public const string Print = "VOUCHER.JOURNAL_VOUCHER.PRINT";
-            public const string Export = "VOUCHER.JOURNAL_VOUCHER.EXPORT";
-            public const string Approve = "VOUCHER.JOURNAL_VOUCHER.APPROVE";
-        }
-        /// <summary>View Voucher</summary>
-        public static class ViewVoucher
-        {
-            public const string View = "VOUCHER.VIEW_VOUCHER.VIEW";
-            public const string Edit = "VOUCHER.VIEW_VOUCHER.EDIT";
-            public const string Delete = "VOUCHER.VIEW_VOUCHER.DELETE";
-            public const string Print = "VOUCHER.VIEW_VOUCHER.PRINT";
-            public const string Export = "VOUCHER.VIEW_VOUCHER.EXPORT";
-        }
-        /// <summary>Voucher Report</summary>
-        public static class VoucherReport
-        {
-            public const string View = "VOUCHER.VOUCHER_REPORT.VIEW";
-            public const string Print = "VOUCHER.VOUCHER_REPORT.PRINT";
-            public const string Export = "VOUCHER.VOUCHER_REPORT.EXPORT";
-        }
         /// <summary>Accounting Periods</summary>
         public static class AccountingPeriods
         {
@@ -1511,8 +1451,6 @@ public static class PermissionCodes
         /// <summary>Accounting and Cash</summary>
         public static class Accounting
         {
-            public const string VoucherPost = "VOUCHER_POST";
-            public const string VoucherDelete = "VOUCHER_DELETE";
             public const string OpeningBalance = "OPENING_BALANCE";
         }
         /// <summary>Expenses, Payroll and Commissions</summary>

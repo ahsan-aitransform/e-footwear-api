@@ -9,7 +9,7 @@ namespace EFootwear.Tests.Security;
 /// <summary>The permission catalog (single source of truth) and the constants generated from it. No database needed.</summary>
 public partial class PermissionCatalogTests
 {
-    private const int LegacyPermissionCount = 37;
+    private const int LegacyPermissionCount = 35;
 
     [GeneratedRegex(@"^[A-Z0-9_]+\.[A-Z0-9_]+\.[A-Z_]+$")]
     private static partial Regex DottedCodePattern();
@@ -67,7 +67,7 @@ public partial class PermissionCatalogTests
     {
         var legacy = PermissionCatalog.AllEntries.Where(entry => entry.ModuleCode == PermissionCatalog.RestrictedOperationsModuleCode).ToList();
         Assert.Equal(LegacyPermissionCount, legacy.Count);
-        string[] mustExist = ["SALE_CREATE", "PRICE_CHANGE", "DISCOUNT_MANUAL", "VOUCHER_POST", "TRANSFER_RECEIVE", "REPORT_VIEW",
+        string[] mustExist = ["SALE_CREATE", "PRICE_CHANGE", "DISCOUNT_MANUAL", "TRANSFER_RECEIVE", "REPORT_VIEW",
                               "USER_PASSWORD_RESET", "USER_BLOCK", "LOGIN_HISTORY_VIEW", "SYNC_CONFLICT_RESOLVE", "STOCK_EXCEPTION_RESOLVE"];
         foreach (var code in mustExist) Assert.Contains(code, PermissionCatalog.AllPermissionCodes);
     }

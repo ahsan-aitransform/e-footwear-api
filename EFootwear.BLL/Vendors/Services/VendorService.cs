@@ -29,6 +29,8 @@ public sealed class VendorService(
     ILogger<VendorService> logger)
 {
     public const int LookupMaximumItemCount = 50;
+    /// <summary>Without a search text a dropdown lists every active vendor.</summary>
+    public const int LookupMaximumItemCountWithoutSearch = 5000;
     private const string VendorsTableName = "contacts.vendors";
 
     // The balance table points at every vendor that ever had a balance; it must not block a deletion on its own.
@@ -41,7 +43,8 @@ public sealed class VendorService(
     }
 
     public Task<IReadOnlyList<VendorLookupItemResponse>> LookupAsync(string? searchText, CancellationToken cancellationToken) =>
-        vendorRepository.LookupAsync(string.IsNullOrWhiteSpace(searchText) ? null : searchText.Trim(), LookupMaximumItemCount, cancellationToken);
+        vendorRepository.LookupAsync(string.IsNullOrWhiteSpace(searchText) ? null : searchText.Trim(),
+            string.IsNullOrWhiteSpace(searchText) ? LookupMaximumItemCountWithoutSearch : LookupMaximumItemCount, cancellationToken);
 
     public async Task<VendorDetailResponse> GetAsync(Guid vendorId, CancellationToken cancellationToken) =>
         await vendorRepository.FindDetailAsync(vendorId, cancellationToken)

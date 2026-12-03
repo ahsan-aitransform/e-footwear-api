@@ -28,6 +28,7 @@ public sealed record ProductVariantListItemResponse(
     decimal? MarkupPercent,
     string DepartmentName,
     string CategoryName,
+    string VendorName,
     string? BrandName,
     string? GenderName,
     string? SeasonName,

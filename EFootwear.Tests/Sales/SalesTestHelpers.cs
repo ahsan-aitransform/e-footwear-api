@@ -37,7 +37,7 @@ public static class SalesTestHelpers
     }
 
     public static Task<Guid> CashAccountIdAsync(ApiTestEnvironment environment, Guid companyId) =>
-        Accounting.VoucherTestHelpers.FirstStoreCashAccountIdAsync(environment, companyId);
+        Accounting.AccountingTestHelpers.FirstStoreCashAccountIdAsync(environment, companyId);
 
     public static object Line(Guid variantId, decimal quantity, long unitPrice, string? discountType = null, decimal? discountValue = null) =>
         new { variantId, quantity, unitPrice, discountTypeCode = discountType, discountValue };

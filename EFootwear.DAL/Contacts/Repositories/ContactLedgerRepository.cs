@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace EFootwear.DAL.Contacts.Repositories;
 
 /// <summary>
-/// Reads the ledger of customers, vendors or staff: the journal lines that carry one of them, with the number of the voucher or invoice that
+/// Reads the ledger of customers, vendors or staff: the journal lines that carry one of them, with the number of the invoice that
 /// posted them and a running balance per contact. Read only. Row-level security limits the lines to the caller's company and stores, and the
 /// balances are derived from the journal (never stored on the contact).
 /// </summary>
@@ -36,7 +36,7 @@ public sealed class ContactLedgerRepository(DatabaseSession databaseSession, ICu
         var ledgerRows = databaseContext.Database.SqlQueryRaw<LedgerLineRow>("""
             with lines as (
                 select jl.id as line_id, jl.__OWNER__ as contact_id, p.code as contact_code, p.name as contact_name, jl.entry_date,
-                       je.source_type, coalesce(v.voucher_no, si.invoice_no, pi.invoice_no) as document_number,
+                       je.source_type, coalesce(si.invoice_no, pi.invoice_no) as document_number,
                        coalesce(jl.description, je.description) as description, jl.debit, jl.credit,
                        je.posted_at, jl.line_no,
                        (sum(jl.debit - jl.credit) over (partition by jl.__OWNER__
@@ -44,7 +44,6 @@ public sealed class ContactLedgerRepository(DatabaseSession databaseSession, ICu
                   from acct.journal_lines jl
                   join acct.journal_entries je on je.company_id = jl.company_id and je.id = jl.entry_id and je.entry_date = jl.entry_date
                   join contacts.v_contact_directory p on p.company_id = jl.company_id and p.kind_code = {1} and p.id = jl.__OWNER__
-                  left join acct.vouchers v on v.company_id = je.company_id and v.journal_entry_id = je.id
                   left join sales.invoices si on si.company_id = je.company_id and si.journal_entry_id = je.id
                   left join purch.invoices pi on pi.company_id = je.company_id and pi.journal_entry_id = je.id
                  where jl.company_id = {0}

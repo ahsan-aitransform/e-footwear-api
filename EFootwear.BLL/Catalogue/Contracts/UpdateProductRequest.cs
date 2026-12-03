@@ -9,6 +9,7 @@ public sealed record UpdateProductRequest(
     string? NameUrdu,
     Guid DepartmentId,
     Guid CategoryId,
+    Guid VendorId,
     Guid? BrandId,
     Guid? SeasonId,
     Guid? GenderId,

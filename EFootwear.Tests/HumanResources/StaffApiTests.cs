@@ -41,7 +41,7 @@ public class StaffApiTests(ApiTestEnvironment environment)
         var stale = await scenario.OwnerClient.PutAsJsonAsync($"{StaffUrl}/{staffId}/salary-terms",
             new { baseSalary = 25_000, payFrequencyCode = "MONTHLY", rowVersion = staleRowVersion });
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
-        Assert.Equal("CONCURRENT_UPDATE", await VoucherTestHelpers.ErrorCodeOfAsync(stale));
+        Assert.Equal("CONCURRENT_UPDATE", await AccountingTestHelpers.ErrorCodeOfAsync(stale));
     }
 
     [Fact]

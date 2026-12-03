@@ -14,7 +14,7 @@ namespace EFootwear.Tests.Catalogue;
 [Collection(ApiIntegrationCollection.Name)]
 public class ProductImportApiTests(ApiTestEnvironment environment)
 {
-    private const string Heading = "Product Name,Department,Category,Brand,Colour,Size,Barcode,Purchase Price,Sale Price";
+    private const string Heading = "Product Name,Department,Category,Vendor,Brand,Colour,Size,Barcode,Purchase Price,Sale Price";
 
     private static string Url(string route) => $"{ProductsUrl}/{route}";
 
@@ -38,7 +38,7 @@ public class ProductImportApiTests(ApiTestEnvironment environment)
     {
         var scenario = await OwnerCompanyScenario.CreateAsync(environment);
         await CreateLookupsAsync(scenario.OwnerClient);
-        string[] rows = ["Alpha,Shoes,Casual,Bata,Black,40,ALPHA-40,500,999", "alpha,,,,Black,41,,500,999", "Beta,shoes,casual,,,7,,\"1,200\",1500"];
+        string[] rows = ["Alpha,Shoes,Casual,Shoe Supplier,Bata,Black,40,ALPHA-40,500,999", "alpha,,,,,Black,41,,500,999", "Beta,shoes,casual,shoe supplier,,,7,,\"1,200\",1500"];
 
         var preview = await UploadCsvAsync(scenario.OwnerClient, ApiRoutes.Products.ImportPreview, rows);
         Assert.Empty(preview.GetProperty("problems").EnumerateArray());
@@ -62,7 +62,7 @@ public class ProductImportApiTests(ApiTestEnvironment environment)
         await CreateLookupsAsync(scenario.OwnerClient);
 
         var result = await UploadCsvAsync(scenario.OwnerClient, ApiRoutes.Products.Import,
-            "Good,Shoes,Casual,Bata,Black,40,SAME,500,999", "Bad,Shoes,Unknown,Nobody,Black,41,SAME,5.5,999");
+            "Good,Shoes,Casual,Shoe Supplier,Bata,Black,40,SAME,500,999", "Bad,Shoes,Unknown,Shoe Supplier,Nobody,Black,41,SAME,5.5,999");
 
         Assert.Equal(0, result.GetProperty("createdProductCount").GetInt32());
         var problems = result.GetProperty("problems").EnumerateArray().ToList();
@@ -84,7 +84,7 @@ public class ProductImportApiTests(ApiTestEnvironment environment)
         var filled = SpreadsheetWriter.WriteWorkbook("Products",
         [
             headings,
-            headings.Select(heading => heading switch { "Product Name" => "Gamma & Co", "Department" => "Shoes", "Category" => "Casual", "Size" => "42", "Purchase Price" => "100", "Sale Price" => "200", _ => "" }).ToList(),
+            headings.Select(heading => heading switch { "Product Name" => "Gamma & Co", "Department" => "Shoes", "Category" => "Casual", "Vendor" => "Shoe Supplier", "Size" => "42", "Purchase Price" => "100", "Sale Price" => "200", _ => "" }).ToList(),
         ]);
         var imported = await OwnerCompanyScenario.ReadJsonAsync(await UploadAsync(scenario.OwnerClient, ApiRoutes.Products.Import, filled, "filled.xlsx"));
         Assert.Equal(1, imported.GetProperty("createdProductCount").GetInt32());

@@ -88,6 +88,11 @@ BEGIN
     INSERT INTO catalog.price_bands (company_id, name, min_price, max_price, sort_order) VALUES
         (v_company, 'Economy', 0, 1999, 1), (v_company, 'Standard', 2000, 3999, 2), (v_company, 'Premium', 4000, NULL, 3);
 
+    INSERT INTO contacts.vendors (company_id, code, name, phone, email, city_id, credit_limit) VALUES
+        (v_company, contacts.next_code(v_company), 'Karachi Footwear Traders', '021-3456789',  'sales@kft.example.com', v_city_khi, 2000000),
+        (v_company, contacts.next_code(v_company), 'Lahore Leather House',     '042-3567890',  NULL,                    v_city_lhr, 1500000),
+        (v_company, contacts.next_code(v_company), 'Faisalabad Hosiery Mills', '041-2345678',  NULL,                    v_city_fsd, NULL);
+
     -- ---------------------------------------------------------------- products: article, category, brand, season, gender, color, buy, sell, sizes
     FOR r IN
         SELECT * FROM (VALUES
@@ -103,8 +108,9 @@ BEGIN
             ('ART-1010', 'Cotton Socks (pack)',     'Socks',  'Stylo',   'All Season', 'Men',   'White', 150,  299,  'Adult', '9')
         ) AS t(code, name, category, brand, season, gender, color, buy, sell, grp, sizes)
     LOOP
-        INSERT INTO catalog.products (company_id, code, name, department_id, category_id, brand_id, season_id, gender_id, unit_id, location_id)
+        INSERT INTO catalog.products (company_id, code, name, vendor_id, department_id, category_id, brand_id, season_id, gender_id, unit_id, location_id)
         SELECT v_company, r.code, r.name,
+               (SELECT id FROM contacts.vendors WHERE company_id = v_company AND NOT is_deleted ORDER BY md5(r.code || id::text) LIMIT 1),
                c.department_id, c.id,
                (SELECT id FROM master.brands  WHERE company_id = v_company AND name = r.brand),
                (SELECT id FROM master.seasons WHERE company_id = v_company AND name = r.season),
@@ -143,10 +149,6 @@ BEGIN
         (v_company, 'Usman Raza',    '0301-5556677', NULL,                 NULL,              NULL);
 
     -- ---------------------------------------------------------------- vendors (credit limit is vendor-only)
-    INSERT INTO contacts.vendors (company_id, code, name, phone, email, city_id, credit_limit) VALUES
-        (v_company, contacts.next_code(v_company), 'Karachi Footwear Traders', '021-3456789',  'sales@kft.example.com', v_city_khi, 2000000),
-        (v_company, contacts.next_code(v_company), 'Lahore Leather House',     '042-3567890',  NULL,                    v_city_lhr, 1500000),
-        (v_company, contacts.next_code(v_company), 'Faisalabad Hosiery Mills', '041-2345678',  NULL,                    v_city_fsd, NULL);
 
     -- ---------------------------------------------------------------- staff
     INSERT INTO contacts.staff (company_id, code, name, phone, designation, is_manager, base_salary, current_store_id, joined_on) VALUES

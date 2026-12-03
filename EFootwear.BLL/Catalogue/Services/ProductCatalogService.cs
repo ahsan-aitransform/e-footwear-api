@@ -3,6 +3,7 @@ using EFootwear.BLL.Catalogue.Abstractions;
 using EFootwear.BLL.Catalogue.Contracts;
 using EFootwear.BLL.Common;
 using EFootwear.BLL.MasterData.Abstractions;
+using EFootwear.BLL.Vendors.Abstractions;
 using EFootwear.Domain.Catalogue;
 using EFootwear.Domain.Common;
 using EFootwear.Domain.MasterData;
@@ -27,6 +28,7 @@ public sealed class ProductCatalogService(
     IPricingEngineRepository pricingEngineRepository,
     IMasterListRepository masterListRepository,
     ICategoryRepository categoryRepository,
+    IVendorRepository vendorRepository,
     IRowUsageRepository rowUsageRepository,
     ICurrentUser currentUser,
     IUnitOfWork unitOfWork,
@@ -57,7 +59,7 @@ public sealed class ProductCatalogService(
     /// <summary>Adds one product without rebuilding the prices or committing, so that a file import can add many in one transaction.</summary>
     internal async Task<ProductSavedResponse> AddAsync(CreateProductRequest request, CancellationToken cancellationToken)
     {
-        var header = BuildHeader(request.Name, request.NameUrdu, request.DepartmentId, request.CategoryId, request.BrandId, request.SeasonId,
+        var header = BuildHeader(request.Name, request.NameUrdu, request.DepartmentId, request.CategoryId, request.VendorId, request.BrandId, request.SeasonId,
                                  request.GenderId, request.ProductTypeId, request.UnitId, request.LocationId, request.Weight, request.Description,
                                  request.TaxRate, request.TaxCode, request.Status);
         await EnsureReferencesAsync(header, existing: null, cancellationToken);
@@ -89,7 +91,7 @@ public sealed class ProductCatalogService(
     public async Task UpdateAsync(Guid productId, UpdateProductRequest request, CancellationToken cancellationToken)
     {
         var existing = await productRepository.FindDetailAsync(productId, cancellationToken) ?? throw ProductNotFound();
-        var header = BuildHeader(request.Name, request.NameUrdu, request.DepartmentId, request.CategoryId, request.BrandId, request.SeasonId,
+        var header = BuildHeader(request.Name, request.NameUrdu, request.DepartmentId, request.CategoryId, request.VendorId, request.BrandId, request.SeasonId,
                                  request.GenderId, request.ProductTypeId, request.UnitId, request.LocationId, request.Weight, request.Description,
                                  request.TaxRate, request.TaxCode, request.Status);
         await EnsureReferencesAsync(header, existing, cancellationToken);
@@ -192,12 +194,12 @@ public sealed class ProductCatalogService(
 
     // ---------- checks ----------
 
-    private static ProductHeaderData BuildHeader(string? name, string? nameUrdu, Guid departmentId, Guid categoryId, Guid? brandId, Guid? seasonId,
+    private static ProductHeaderData BuildHeader(string? name, string? nameUrdu, Guid departmentId, Guid categoryId, Guid vendorId, Guid? brandId, Guid? seasonId,
                                                  Guid? genderId, Guid? productTypeId, Guid? unitId, Guid? locationId, decimal? weight,
                                                  string? description, decimal taxRate, string? taxCode, string? status)
     {
         var header = new ProductHeaderData(
-            ProductRules.NormalizeName(name), ProductRules.NormalizeOptionalText(nameUrdu), departmentId, categoryId, brandId, seasonId, genderId,
+            ProductRules.NormalizeName(name), ProductRules.NormalizeOptionalText(nameUrdu), departmentId, categoryId, vendorId, brandId, seasonId, genderId,
             productTypeId, unitId, locationId, weight, ProductRules.NormalizeDescription(description), taxRate,
             ProductRules.NormalizeOptionalText(taxCode), string.IsNullOrWhiteSpace(status) ? ProductStatusCodes.Active : status.Trim().ToUpperInvariant());
         ProductRules.EnsureValidHeader(header.Name, header.NameUrdu, header.Description, header.Weight, header.TaxRate, header.TaxCode, header.Status);
@@ -211,6 +213,17 @@ public sealed class ProductCatalogService(
             throw new DomainException(ErrorKind.Validation, "Choose a department.");
         if (header.CategoryId == Guid.Empty)
             throw new DomainException(ErrorKind.Validation, "Choose a category.");
+        if (header.VendorId == Guid.Empty)
+            throw new DomainException(ErrorKind.Validation, "Choose a vendor.");
+
+        // like the other values, a vendor the product already has is not re-checked: it can have been made inactive since
+        if (existing is null || existing.VendorId != header.VendorId)
+        {
+            var vendor = await vendorRepository.FindDetailAsync(header.VendorId, cancellationToken)
+                         ?? throw new DomainException(ErrorKind.Validation, "The vendor was not found.");
+            if (vendor.StatusCode != ProductStatusCodes.Active)
+                throw new DomainException(ErrorKind.Validation, "Choose an active vendor.");
+        }
 
         if (existing is null || existing.DepartmentId != header.DepartmentId)
             await EnsureActiveItemAsync(MasterListDefinitions.Department, header.DepartmentId, cancellationToken);

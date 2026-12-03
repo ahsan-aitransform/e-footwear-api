@@ -23,6 +23,9 @@ public sealed class ProductRepository(DatabaseSession databaseSession, ICurrentU
             .SingleOrDefaultAsync(candidate => candidate.CompanyId == companyId && candidate.Id == productId && !candidate.IsDeleted, cancellationToken);
         if (product is null) return null;
 
+        var vendorName = await databaseContext.Database
+            .SqlQuery<string>($"select name as \"Value\" from contacts.vendors where company_id = {companyId} and id = {product.VendorId}").SingleAsync(cancellationToken);
+
         var variants = (await ListVariantsAsync(productId, cancellationToken))
             .Select(variant => new ProductVariantDetailResponse(variant.VariantId, variant.ColorId, variant.SizeGroupId, variant.SizeCode, variant.Barcode,
                                                                 variant.Status, variant.PurchasePrice, variant.SalePrice, variant.RowVersion))
@@ -31,7 +34,7 @@ public sealed class ProductRepository(DatabaseSession databaseSession, ICurrentU
             .Where(image => image.CompanyId == companyId && image.ProductId == productId).OrderBy(image => image.Slot)
             .Select(image => new ProductImageResponse(image.Slot)).ToListAsync(cancellationToken);
 
-        return new ProductDetailResponse(product.Id, product.Code, product.Name, product.NameUrdu, product.DepartmentId, product.CategoryId, product.BrandId,
+        return new ProductDetailResponse(product.Id, product.Code, product.Name, product.NameUrdu, product.DepartmentId, product.CategoryId, product.VendorId, vendorName, product.BrandId,
             product.SeasonId, product.GenderId, product.ProductTypeId, product.UnitId, product.LocationId, product.Weight, product.Description, product.TaxRate,
             product.TaxCode, product.Status, product.CreatedAt, product.RowVersion, variants, slots);
     }
@@ -185,6 +188,7 @@ public sealed class ProductRepository(DatabaseSession databaseSession, ICurrentU
         product.NameUrdu = header.NameUrdu;
         product.DepartmentId = header.DepartmentId;
         product.CategoryId = header.CategoryId;
+        product.VendorId = header.VendorId;
         product.BrandId = header.BrandId;
         product.SeasonId = header.SeasonId;
         product.GenderId = header.GenderId;

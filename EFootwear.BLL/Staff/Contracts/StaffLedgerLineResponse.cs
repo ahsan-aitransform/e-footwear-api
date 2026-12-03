@@ -1,7 +1,7 @@
 namespace EFootwear.BLL.Staff.Contracts;
 
 /// <summary>
-/// One journal line of a staff member. SourceType says what posted it (SALARY_PAYMENT, VOUCHER, OPENING ...); DocumentNumber is the voucher or invoice
+/// One journal line of a staff member. SourceType says what posted it (SALARY_PAYMENT, OPENING ...); DocumentNumber is the invoice
 /// number when the line has one. RunningBalanceAmount is the staff member's balance after this line (debit minus credit, over the whole history).
 /// </summary>
 public sealed record StaffLedgerLineResponse(

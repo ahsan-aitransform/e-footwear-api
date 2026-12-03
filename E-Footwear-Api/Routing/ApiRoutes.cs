@@ -243,29 +243,6 @@ public static class ApiRoutes
         public const string PromiseById = "{promiseId:guid}";
     }
 
-    /// <summary>Vouchers (docx 6.1 to 6.6): entry per voucher type, View Voucher, Voucher Report.</summary>
-    public static class Vouchers
-    {
-        public const string Root = VersionPrefix + "/vouchers";
-        public const string PaymentEntryContext = "payment/entry-context";
-        public const string PaymentTargets = "payment/targets";
-        public const string Payment = "payment";
-        public const string ReceiptEntryContext = "receipt/entry-context";
-        public const string ReceiptTargets = "receipt/targets";
-        public const string Receipt = "receipt";
-        public const string ExpenseEntryContext = "expense/entry-context";
-        public const string ExpenseTargets = "expense/targets";
-        public const string Expense = "expense";
-        public const string JournalEntryContext = "journal/entry-context";
-        public const string JournalTargets = "journal/targets";
-        public const string Journal = "journal";
-        public const string ByNumber = "by-number";
-        public const string Report = "report";
-        public const string VoucherById = "{voucherId:guid}";
-        public const string Description = "{voucherId:guid}/description";
-        public const string Void = "{voucherId:guid}/void";
-    }
-
     /// <summary>Purchase Return (goods back to a vendor) and its report.</summary>
     public static class PurchaseReturns
     {

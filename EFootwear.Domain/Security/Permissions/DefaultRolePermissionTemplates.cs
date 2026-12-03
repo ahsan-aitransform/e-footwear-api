@@ -74,7 +74,7 @@ public static class DefaultRolePermissionTemplates
         return Distinct(codes);
     }
 
-    // Accountant: vouchers, accounting reports, ledgers, expenses; reads customers, vendors, staff, invoices and payroll.
+    // Accountant: periods and cash balances, accounting reports, ledgers, expenses; reads customers, vendors, staff, invoices and payroll.
     private static IReadOnlyList<string> BuildAccountantTemplate()
     {
         var codes = new List<string>();
@@ -93,7 +93,7 @@ public static class DefaultRolePermissionTemplates
         foreach (var glScreenCode in new[] { "GL_ACCOUNTS", "NEW_SECOND_LEVEL", "VIEW_SECOND_LEVEL", "OPENING_BALANCE" })
             codes.AddRange(CodesOf("SETTINGS", glScreenCode, [PermissionActionCodes.View, PermissionActionCodes.Add, PermissionActionCodes.Edit, PermissionActionCodes.Print]));
         codes.AddRange(CodesOf("USER_ACCOUNT", "CHANGE_PASSWORD"));
-        codes.AddRange(["VOUCHER_POST", "EXPENSE_RECORD", "REPORT_VIEW", "REPORT_ACCOUNTS", "PURCHASE_PAY", "OPENING_BALANCE", "COMMISSION_VIEW"]);
+        codes.AddRange(["EXPENSE_RECORD", "REPORT_VIEW", "REPORT_ACCOUNTS", "PURCHASE_PAY", "OPENING_BALANCE", "COMMISSION_VIEW"]);
         return Distinct(codes);
     }
 

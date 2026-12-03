@@ -88,7 +88,7 @@ public class PayrollSheetApiTests(ApiTestEnvironment environment)
         var (debit, credit) = await JournalTotalsOfSourceAsync(environment, scenario.CompanyId, "PAYROLL");
         Assert.Equal(50_000, debit);
         Assert.Equal(50_000, credit);
-        Assert.Equal(0, await VoucherTestHelpers.JournalDifferenceAsync(environment, scenario.CompanyId));
+        Assert.Equal(0, await AccountingTestHelpers.JournalDifferenceAsync(environment, scenario.CompanyId));
         Assert.Equal(0, await environment.Database.QueryScalarAsOwnerAsync<long>(
             "select count(*) from hr.salary_payments where company_id = $1", scenario.CompanyId));
     }
@@ -150,7 +150,7 @@ public class PayrollSheetApiTests(ApiTestEnvironment environment)
         var (debit, credit) = await JournalTotalsOfSourceAsync(environment, scenario.CompanyId, "SALARY_PAYMENT");
         Assert.Equal(20_000, debit);
         Assert.Equal(20_000, credit);
-        Assert.Equal(0, await VoucherTestHelpers.JournalDifferenceAsync(environment, scenario.CompanyId));
+        Assert.Equal(0, await AccountingTestHelpers.JournalDifferenceAsync(environment, scenario.CompanyId));
 
         var allPayments = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync($"{PaymentsUrl}?storeId={scenario.FirstStoreId}"));
         Assert.Equal(2, allPayments.GetProperty("totalCount").GetInt64());
