@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace E_Footwear_Api.Controllers.Reports;
 
-/// <summary>The Sales Report, Stock Position, Cut Size and Dead Stock. Read-only. Leaving <c>storeId</c> empty means "all stores the caller may see".</summary>
+/// <summary>The Sales Report, Stock Position, Cut Size, Dead Stock and the Stock Audit Report. Read-only. Leaving <c>storeId</c> empty means "all stores the caller may see".</summary>
 [ApiController]
 [Authorize(Policy = AuthorizationPolicies.CompanyUserOnly)]
 [Route(ApiRoutes.BusinessReports.Root)]
@@ -73,4 +73,11 @@ public sealed class BusinessReportsController(BusinessReportService businessRepo
         [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
         [FromQuery] Guid? storeId, [FromQuery] decimal? minimumQuantitySold, CancellationToken cancellationToken) =>
         Ok(await businessReportService.GetDeadStockAsync(fromDate, toDate, fromTime, toTime, storeId, minimumQuantitySold, cancellationToken));
+
+    [HttpGet(ApiRoutes.BusinessReports.StockAudit)]
+    [RequirePermission(PermissionCodes.Reports.StockAuditReport.View)]
+    public async Task<ActionResult<StockAuditReportResponse>> GetStockAudit(
+        [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
+        [FromQuery] Guid? storeId, [FromQuery] string? statusCode, CancellationToken cancellationToken) =>
+        Ok(await businessReportService.GetStockAuditAsync(fromDate, toDate, fromTime, toTime, storeId, statusCode, cancellationToken));
 }

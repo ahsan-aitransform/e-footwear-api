@@ -137,6 +137,7 @@ internal static class PermissionCatalogDefinitions
             .Screen("PRICE_BAND_PERFORMANCE_REPORT", "Price Band Performance Report", PermissionActionSets.Report)
             .Screen("SLOW_MOVING_STOCK_REPORT", "Slow-Moving Stock Report", PermissionActionSets.Report)
             .Screen("DEAD_STOCK_REPORT", "Dead Stock Report", PermissionActionSets.Report)
+            .Screen("STOCK_AUDIT_REPORT", "Stock Audit Report", PermissionActionSets.Report)
             .Screen("TRANSFER_OPPORTUNITY_ANALYSIS_REPORT", "Transfer Opportunity Analysis Report", PermissionActionSets.Report);
 
         builder.Module("SETTINGS", "Settings")

@@ -798,6 +798,13 @@ public static class PermissionCodes
             public const string Print = "REPORTS.DEAD_STOCK_REPORT.PRINT";
             public const string Export = "REPORTS.DEAD_STOCK_REPORT.EXPORT";
         }
+        /// <summary>Stock Audit Report</summary>
+        public static class StockAuditReport
+        {
+            public const string View = "REPORTS.STOCK_AUDIT_REPORT.VIEW";
+            public const string Print = "REPORTS.STOCK_AUDIT_REPORT.PRINT";
+            public const string Export = "REPORTS.STOCK_AUDIT_REPORT.EXPORT";
+        }
         /// <summary>Transfer Opportunity Analysis Report</summary>
         public static class TransferOpportunityAnalysisReport
         {

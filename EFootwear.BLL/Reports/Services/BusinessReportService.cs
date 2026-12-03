@@ -3,6 +3,7 @@ using EFootwear.BLL.Common;
 using EFootwear.BLL.Reports.Abstractions;
 using EFootwear.BLL.Reports.Contracts;
 using EFootwear.Domain.Common;
+using EFootwear.Domain.Inventory;
 
 namespace EFootwear.BLL.Reports.Services;
 
@@ -82,6 +83,18 @@ public sealed class BusinessReportService(IBusinessReportRepository reportReposi
     {
         EnsureStoreScope(filter.StoreId);
         return reportRepository.GetStockAgingAsync(filter, StockRowLimit, cancellationToken);
+    }
+
+    /// <summary>Stock Audit Report: every size of the audits started in the time chosen. Deleted audits are left out.</summary>
+    public Task<StockAuditReportResponse> GetStockAuditAsync(
+        DateOnly fromDate, DateOnly toDate, TimeOnly? fromTime, TimeOnly? toTime, Guid? storeId, string? statusCode, CancellationToken cancellationToken)
+    {
+        var status = string.IsNullOrWhiteSpace(statusCode) ? null : statusCode.Trim().ToUpperInvariant();
+        if (status is not (null or InventoryDocumentStatusCodes.Draft or InventoryDocumentStatusCodes.PendingApproval or InventoryDocumentStatusCodes.Posted))
+            throw new DomainException(ErrorKind.Validation, "Choose audits that are being counted, waiting for approval or posted.");
+        EnsureDateRange(fromDate, toDate);
+        EnsureStoreScope(storeId);
+        return reportRepository.GetStockAuditAsync(SavedTimeRange.Create(fromDate, fromTime, toDate, toTime), storeId, status, StockRowLimit, cancellationToken);
     }
 
     public Task<CutSizeResponse> GetCutSizeAsync(CutSizeFilter filter, CancellationToken cancellationToken)

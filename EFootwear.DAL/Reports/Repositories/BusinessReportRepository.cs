@@ -1,3 +1,4 @@
+using EFootwear.Domain.Inventory;
 using EFootwear.BLL.Abstractions;
 using EFootwear.BLL.Common;
 using EFootwear.BLL.Reports.Abstractions;
@@ -224,6 +225,118 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         var items = rows.Take(rowLimit).Select(row => new StockPositionRowResponse(
             row.GroupKey, row.GroupName, row.StoreId, row.StoreName, row.PieceCount, row.CostValueAmount, row.SaleValueAmount)).ToList();
         return new StockPositionResponse(filter.GroupByCode, filter.StoreId, isTruncated, items);
+    }
+
+    public async Task<StockAuditReportResponse> GetStockAuditAsync(
+        SavedTimeRange savedRange, Guid? storeId, string? statusCode, int rowLimit, CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+        var companyId = currentUser.CompanyId;
+        var from = savedRange.From;
+        var before = savedRange.Before;
+        var auditType = InventoryDocumentTypeCodes.Audit;
+        var draft = InventoryDocumentStatusCodes.Draft;
+        var pending = InventoryDocumentStatusCodes.PendingApproval;
+        var posted = InventoryDocumentStatusCodes.Posted;
+        var fetchLimit = rowLimit + 1;
+
+        // The sizes of an audit are the scanned ones and the ones it posted; while it waits for approval with the non-scanned items, also the sizes in stock.
+        var rows = await databaseContext.Database.SqlQuery<StockAuditRow>($"""
+            with audits as (
+                select d.company_id, d.id, d.store_id, d.doc_no, d.doc_date, d.status, d.reason, d.created_by, d.created_at, d.posted_by, d.posted_at, co.timezone,
+                       (d.status = {pending} and coalesce((select a.includes_unscanned_items from inv.stock_audit_approval_events a
+                                                            where a.company_id = d.company_id and a.document_id = d.id
+                                                            order by a.created_at desc, a.id desc limit 1), false)) as with_unscanned
+                  from inv.documents d
+                  join platform.companies co on co.id = d.company_id
+                 where d.company_id = {companyId} and d.doc_type = {auditType} and not d.is_deleted and d.status in ({draft}, {pending}, {posted})
+                   and (cast({storeId} as uuid) is null or d.store_id = cast({storeId} as uuid))
+                   and (cast({statusCode} as text) is null or d.status::text = cast({statusCode} as text))
+                   and (cast({from} as timestamp) is null or timezone(co.timezone, d.created_at) >= cast({from} as timestamp))
+                   and (cast({before} as timestamp) is null or timezone(co.timezone, d.created_at) < cast({before} as timestamp))
+            ), scanned as (
+                select s.document_id, s.variant_id, sum(s.quantity) as quantity
+                  from inv.stock_audit_scans s join audits a on a.company_id = s.company_id and a.id = s.document_id
+                 group by s.document_id, s.variant_id
+            ), candidates as (
+                select document_id, variant_id from scanned
+                union
+                select l.document_id, l.variant_id from inv.document_lines l join audits a on a.company_id = l.company_id and a.id = l.document_id
+                union
+                select a.id, b.variant_id from audits a
+                  join inv.stock_balances b on b.company_id = a.company_id and b.store_id = a.store_id and b.qty_on_hand > 0
+                 where a.with_unscanned
+            )
+            select a.id as "AuditId", a.doc_no as "DocumentNumber", a.doc_date as "AuditDate", a.status as "StatusCode", a.store_id as "StoreId", s.name as "StoreName",
+                   a.reason as "Note", starter.full_name as "StartedByName", to_char(timezone(a.timezone, a.created_at), 'YYYY-MM-DD HH24:MI') as "StartedAt",
+                   poster.full_name as "PostedByName", to_char(timezone(a.timezone, a.posted_at), 'YYYY-MM-DD HH24:MI') as "PostedAt",
+                   va.id as "VariantId", va.barcode as "Barcode", pr.code as "ProductCode", pr.name as "ProductName", cat.name as "CategoryName",
+                   br.name as "BrandName", ge.name as "GenderName", se.name as "SeasonName", cl.name as "ColorName", va.size_code as "SizeCode",
+                   cast(case when a.status = {posted} then coalesce(dl.expected_qty, sc.quantity, 0) else coalesce(sb.qty_on_hand, 0) end as numeric) as "ExpectedQuantity",
+                   cast(coalesce(sc.quantity, 0) as numeric) as "CountedQuantity",
+                   cast(vp.purchase_price as bigint) as "PurchasePriceAmount", cast(vp.sale_price as bigint) as "SalePriceAmount",
+                   (sc.variant_id is not null) as "WasScanned"
+              from candidates c
+              join audits a on a.id = c.document_id
+              join core.stores s on s.company_id = a.company_id and s.id = a.store_id
+              join catalog.variants va on va.company_id = a.company_id and va.id = c.variant_id
+              join catalog.products pr on pr.company_id = va.company_id and pr.id = va.product_id
+              join catalog.variant_prices vp on vp.company_id = va.company_id and vp.variant_id = va.id
+              left join master.categories cat on cat.company_id = pr.company_id and cat.id = pr.category_id
+              left join master.brands br on br.company_id = pr.company_id and br.id = pr.brand_id
+              left join master.genders ge on ge.company_id = pr.company_id and ge.id = pr.gender_id
+              left join master.seasons se on se.company_id = pr.company_id and se.id = pr.season_id
+              left join master.colors cl on cl.company_id = va.company_id and cl.id = va.color_id
+              left join scanned sc on sc.document_id = c.document_id and sc.variant_id = c.variant_id
+              left join inv.stock_balances sb on sb.company_id = a.company_id and sb.store_id = a.store_id and sb.variant_id = c.variant_id
+              left join inv.document_lines dl on dl.company_id = a.company_id and dl.document_id = a.id and dl.variant_id = c.variant_id
+              left join sec.users starter on starter.company_id = a.company_id and starter.id = a.created_by
+              left join sec.users poster on poster.company_id = a.company_id and poster.id = a.posted_by
+             order by a.doc_date desc, a.doc_no desc, a.id, pr.name, va.size_code, va.id
+             limit {fetchLimit}
+            """).ToListAsync(cancellationToken);
+
+        static long Value(decimal quantity, long price) => (long)Math.Round(quantity * price, MidpointRounding.AwayFromZero);
+        var items = rows.Take(rowLimit).Select(row =>
+        {
+            var difference = row.CountedQuantity - row.ExpectedQuantity;
+            return new StockAuditReportRowResponse(row.AuditId, row.DocumentNumber, row.AuditDate, row.StatusCode, row.StoreId, row.StoreName, row.Note,
+                row.StartedByName, row.StartedAt, row.PostedByName, row.PostedAt, row.VariantId, row.Barcode, row.ProductCode, row.ProductName, row.CategoryName,
+                row.BrandName, row.GenderName, row.SeasonName, row.ColorName, row.SizeCode, row.ExpectedQuantity, row.CountedQuantity, difference,
+                row.PurchasePriceAmount, row.SalePriceAmount, Value(row.ExpectedQuantity, row.PurchasePriceAmount), Value(row.CountedQuantity, row.PurchasePriceAmount),
+                Value(row.CountedQuantity, row.SalePriceAmount), Value(difference, row.PurchasePriceAmount), Value(difference, row.SalePriceAmount), row.WasScanned);
+        }).ToList();
+        return new StockAuditReportResponse(rows.Count > rowLimit, items);
+    }
+
+    private sealed class StockAuditRow
+    {
+        public Guid AuditId { get; set; }
+        public long DocumentNumber { get; set; }
+        public DateOnly AuditDate { get; set; }
+        public string StatusCode { get; set; } = "";
+        public Guid StoreId { get; set; }
+        public string StoreName { get; set; } = "";
+        public string? Note { get; set; }
+        public string? StartedByName { get; set; }
+        public string StartedAt { get; set; } = "";
+        public string? PostedByName { get; set; }
+        public string? PostedAt { get; set; }
+        public Guid VariantId { get; set; }
+        public string Barcode { get; set; } = "";
+        public string ProductCode { get; set; } = "";
+        public string ProductName { get; set; } = "";
+        public string? CategoryName { get; set; }
+        public string? BrandName { get; set; }
+        public string? GenderName { get; set; }
+        public string? SeasonName { get; set; }
+        public string? ColorName { get; set; }
+        public string SizeCode { get; set; } = "";
+        public decimal ExpectedQuantity { get; set; }
+        public decimal CountedQuantity { get; set; }
+        public long PurchasePriceAmount { get; set; }
+        public long SalePriceAmount { get; set; }
+        public bool WasScanned { get; set; }
     }
 
     public async Task<DeadStockResponse> GetDeadStockAsync(SavedTimeRange savedRange, Guid? storeId, decimal minimumQuantitySold, int rowLimit, CancellationToken cancellationToken)
