@@ -266,6 +266,16 @@ public static class ApiRoutes
         public const string Void = "{voucherId:guid}/void";
     }
 
+    /// <summary>Purchase Return (goods back to a vendor) and its report.</summary>
+    public static class PurchaseReturns
+    {
+        public const string Root = VersionPrefix + "/purchase-returns";
+        public const string ById = "{documentId:guid}";
+        public const string Report = "report";
+        public const string ItemByBarcode = "items/by-barcode";
+        public const string ItemSearch = "items/search";
+    }
+
     /// <summary>Sales Summary, Sales by Product and Stock Position.</summary>
     public static class BusinessReports
     {

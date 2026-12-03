@@ -257,6 +257,8 @@ public static class DependencyInjection
         services.AddScoped<OpeningBalanceService>();
         services.AddScoped<IVoucherRepository, VoucherRepository>();
         services.AddScoped<VoucherService>();
+        services.AddScoped<EFootwear.BLL.Purchases.Abstractions.IPurchaseReturnRepository, EFootwear.DAL.Purchases.Repositories.PurchaseReturnRepository>();
+        services.AddScoped<EFootwear.BLL.Purchases.Services.PurchaseReturnService>();
         services.AddScoped<IBusinessReportRepository, BusinessReportRepository>();
         services.AddScoped<BusinessReportService>();
         services.AddScoped<IAccountingPeriodRepository, AccountingPeriodRepository>();

@@ -98,6 +98,7 @@ internal static class PermissionCatalogDefinitions
 
         builder.Module("REPORTS", "Reports")
             .Screen("PURCHASE_REPORT", "Purchase Report", PermissionActionSets.Report)
+            .Screen("PURCHASE_RETURN_REPORT", "Purchase Return Report", PermissionActionSets.Report)
             .Screen("SALE_REPORT", "Sale Report", PermissionActionSets.Report)
             .Screen("SALE_REPORT_CONSOLIDATED", "Sale Report (Consolidated)", PermissionActionSets.Report)
             .Screen("SALE_REPORT_CATEGORY_COUNT", "Sale Report (Category Count)", PermissionActionSets.Report)

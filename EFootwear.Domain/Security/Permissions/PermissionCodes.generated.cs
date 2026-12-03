@@ -525,6 +525,13 @@ public static class PermissionCodes
             public const string Print = "REPORTS.PURCHASE_REPORT.PRINT";
             public const string Export = "REPORTS.PURCHASE_REPORT.EXPORT";
         }
+        /// <summary>Purchase Return Report</summary>
+        public static class PurchaseReturnReport
+        {
+            public const string View = "REPORTS.PURCHASE_RETURN_REPORT.VIEW";
+            public const string Print = "REPORTS.PURCHASE_RETURN_REPORT.PRINT";
+            public const string Export = "REPORTS.PURCHASE_RETURN_REPORT.EXPORT";
+        }
         /// <summary>Sale Report</summary>
         public static class SaleReport
         {
