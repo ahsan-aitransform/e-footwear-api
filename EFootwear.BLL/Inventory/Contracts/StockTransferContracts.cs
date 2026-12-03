@@ -26,6 +26,7 @@ public sealed record TransferLossCaseResponse(
     Guid Id,
     Guid TransferId,
     long TransferNumber,
+    string TransferCode,
     Guid FromStoreId,
     string FromStoreName,
     Guid ToStoreId,
@@ -43,6 +44,7 @@ public sealed record TransferLossCaseResponse(
 public sealed record StockTransferResponse(
     Guid Id,
     long TransferNumber,
+    string TransferCode,
     Guid FromStoreId,
     string FromStoreName,
     Guid ToStoreId,
@@ -63,6 +65,7 @@ public sealed record StockTransferResponse(
 public sealed record StockTransferListItemResponse(
     Guid Id,
     long TransferNumber,
+    string TransferCode,
     Guid FromStoreId,
     string FromStoreName,
     Guid ToStoreId,

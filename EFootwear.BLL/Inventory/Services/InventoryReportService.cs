@@ -22,8 +22,8 @@ public sealed class InventoryReportService(IInventoryReadRepository readReposito
     {
         if (filter.ScopeCode is not ("ALL" or "BY_TRANSFER" or "BY_STORE"))
             throw new DomainException(ErrorKind.Validation, "Choose All, By Transfer Id or By Store.");
-        if (filter.ScopeCode == "BY_TRANSFER" && filter.TransferNumber is null or <= 0)
-            throw new DomainException(ErrorKind.Validation, "Enter the transfer number.");
+        if (filter.ScopeCode == "BY_TRANSFER" && string.IsNullOrWhiteSpace(filter.TransferCode) && filter.TransferNumber is null or <= 0)
+            throw new DomainException(ErrorKind.Validation, "Enter the transfer ID.");
         if (filter.ScopeCode == "BY_STORE")
         {
             if (filter.StoreId is null) throw new DomainException(ErrorKind.Validation, "Choose the store.");

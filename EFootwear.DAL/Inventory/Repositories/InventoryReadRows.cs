@@ -153,6 +153,7 @@ internal sealed class TransferHeaderRow
 {
     public Guid Id { get; set; }
     public long TransferNumber { get; set; }
+    public string TransferCode { get; set; } = "";
     public Guid FromStoreId { get; set; }
     public string FromStoreName { get; set; } = "";
     public Guid ToStoreId { get; set; }
@@ -188,6 +189,7 @@ internal sealed class LossCaseRow
     public Guid Id { get; set; }
     public Guid TransferId { get; set; }
     public long TransferNumber { get; set; }
+    public string TransferCode { get; set; } = "";
     public Guid FromStoreId { get; set; }
     public string FromStoreName { get; set; } = "";
     public Guid ToStoreId { get; set; }
@@ -222,6 +224,7 @@ internal sealed class TransferReportRow
     public string SavedAt { get; set; } = "";
     public Guid TransferId { get; set; }
     public long TransferNumber { get; set; }
+    public string TransferCode { get; set; } = "";
     public string FromStoreName { get; set; } = "";
     public string ToStoreName { get; set; } = "";
     public string StatusCode { get; set; } = "";

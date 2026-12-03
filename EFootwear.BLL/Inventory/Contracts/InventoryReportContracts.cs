@@ -23,6 +23,7 @@ public sealed record StockAdjustmentReportResponse(
 public sealed record StockTransferReportRowResponse(
     Guid TransferId,
     long TransferNumber,
+    string TransferCode,
     string FromStoreName,
     string ToStoreName,
     string StatusCode,
@@ -48,6 +49,6 @@ public sealed record ProductClaimReportResponse(
     decimal TotalQuantity,
     long TotalValueAmount);
 
-/// <summary>Scope of the Transfer Report (docx 8.21): ALL, BY_TRANSFER (one number) or BY_STORE.</summary>
+/// <summary>Scope of the Transfer Report (docx 8.21): ALL, BY_TRANSFER (one transfer ID or number) or BY_STORE.</summary>
 public sealed record StockTransferReportFilter(
-    string ScopeCode, long? TransferNumber, Guid? StoreId, DateOnly? FromDate, DateOnly? ToDate, TimeOnly? FromTime = null, TimeOnly? ToTime = null);
+    string ScopeCode, long? TransferNumber, Guid? StoreId, DateOnly? FromDate, DateOnly? ToDate, TimeOnly? FromTime = null, TimeOnly? ToTime = null, string? TransferCode = null);

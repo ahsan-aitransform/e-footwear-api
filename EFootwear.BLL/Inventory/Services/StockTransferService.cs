@@ -55,7 +55,7 @@ public sealed class StockTransferService(
         InventoryRequestValidator.EnsureStoreAccess(currentUser, scanningStoreId);
         if (!acceptsScans)
             throw new DomainException(ErrorKind.Conflict,
-                $"Transfer {transfer.TransferNumber} is {transfer.StatusCode.ToLowerInvariant().Replace('_', ' ')} and does not accept {(isSending ? "sending" : "receiving")} scans.");
+                $"Transfer {transfer.TransferCode} is {transfer.StatusCode.ToLowerInvariant().Replace('_', ' ')} and does not accept {(isSending ? "sending" : "receiving")} scans.");
 
         barcode = await readRepository.FindStoredBarcodeAsync(barcode, cancellationToken);   // the database function compares exactly
         var outcome = await postingRepository.RecordTransferScanAsync(transferId, scanningStoreId, phaseCode, barcode, request.Quantity, request.ScanBatchId, cancellationToken);
@@ -72,7 +72,7 @@ public sealed class StockTransferService(
         var transfer = await FindTransferAsync(transferId, cancellationToken);
         InventoryRequestValidator.EnsureStoreAccess(currentUser, transfer.FromStoreId);
         if (transfer.StatusCode != StockTransferStatusCodes.Draft)
-            throw new DomainException(ErrorKind.Conflict, $"Transfer {transfer.TransferNumber} is already {transfer.StatusCode.ToLowerInvariant().Replace('_', ' ')}.");
+            throw new DomainException(ErrorKind.Conflict, $"Transfer {transfer.TransferCode} is already {transfer.StatusCode.ToLowerInvariant().Replace('_', ' ')}.");
         if (transfer.QuantityScanned <= 0)
             throw new DomainException(ErrorKind.Validation, "Scan at least one piece before sending the transfer.");
 
@@ -89,7 +89,7 @@ public sealed class StockTransferService(
         var transfer = await FindTransferAsync(transferId, cancellationToken);
         InventoryRequestValidator.EnsureStoreAccess(currentUser, transfer.ToStoreId);
         if (!StockTransferStatusCodes.CanBeReceived(transfer.StatusCode))
-            throw new DomainException(ErrorKind.Conflict, $"Transfer {transfer.TransferNumber} is {transfer.StatusCode.ToLowerInvariant().Replace('_', ' ')} and cannot be completed now.");
+            throw new DomainException(ErrorKind.Conflict, $"Transfer {transfer.TransferCode} is {transfer.StatusCode.ToLowerInvariant().Replace('_', ' ')} and cannot be completed now.");
 
         await postingRepository.CloseTransferAsync(transferId, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
@@ -105,7 +105,7 @@ public sealed class StockTransferService(
         var transfer = await FindTransferAsync(transferId, cancellationToken);
         InventoryRequestValidator.EnsureStoreAccess(currentUser, transfer.FromStoreId);
         if (transfer.StatusCode != StockTransferStatusCodes.Draft)
-            throw new DomainException(ErrorKind.Conflict, $"Only a draft transfer can be cancelled. Transfer {transfer.TransferNumber} is {transfer.StatusCode.ToLowerInvariant().Replace('_', ' ')}.");
+            throw new DomainException(ErrorKind.Conflict, $"Only a draft transfer can be cancelled. Transfer {transfer.TransferCode} is {transfer.StatusCode.ToLowerInvariant().Replace('_', ' ')}.");
 
         await postingRepository.CancelTransferAsync(transferId, reason, cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);

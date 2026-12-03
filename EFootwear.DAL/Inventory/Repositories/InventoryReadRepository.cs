@@ -430,7 +430,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
     // ------------------------------------------------------------------ transfers
 
     private const string TransferSelectSql = """
-        select t.id as "Id", t.transfer_no as "TransferNumber", t.from_store_id as "FromStoreId", fs.name as "FromStoreName", t.to_store_id as "ToStoreId",
+        select t.id as "Id", t.transfer_no as "TransferNumber", t.transfer_code as "TransferCode", t.from_store_id as "FromStoreId", fs.name as "FromStoreName", t.to_store_id as "ToStoreId",
                ts.name as "ToStoreName", t.status as "StatusCode", t.note as "Note", creator.full_name as "CreatedByName", t.created_at as "CreatedAt",
                t.shipped_at as "ShippedAt", t.closed_at as "ClosedAt",
                coalesce(q.scanned, 0) as "QuantityScanned", coalesce(q.shipped, 0) as "QuantityShipped", coalesce(q.received, 0) as "QuantityReceived",
@@ -464,7 +464,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
             """).ToListAsync(cancellationToken);
 
         var lossCases = await QueryLossCasesAsync(" and c.transfer_id = {1}", [companyId, transferId], cancellationToken);
-        return new StockTransferResponse(header.Id, header.TransferNumber, header.FromStoreId, header.FromStoreName, header.ToStoreId, header.ToStoreName, header.StatusCode,
+        return new StockTransferResponse(header.Id, header.TransferNumber, header.TransferCode, header.FromStoreId, header.FromStoreName, header.ToStoreId, header.ToStoreName, header.StatusCode,
             header.Note, header.CreatedByName, header.CreatedAt, header.ShippedAt, header.ClosedAt, header.QuantityScanned, header.QuantityShipped, header.QuantityReceived,
             header.QuantityMissing,
             lines.Select(line => new StockTransferLineResponse(line.LineId, line.VariantId, line.Barcode, line.ProductName, line.SizeCode, line.QuantityScanned,
@@ -497,12 +497,12 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
 
         return await databaseContext.Database.SqlQueryRaw<TransferHeaderRow>(TransferSelectSql + filterSql, parameters).ToCursorPageAsync(
             new CursorOrder<TransferHeaderRow>().Descending(row => row.CreatedAt).Descending(row => row.TransferNumber).Ascending(row => row.Id),
-            pageRequest, totalCount, row => new StockTransferListItemResponse(row.Id, row.TransferNumber, row.FromStoreId, row.FromStoreName, row.ToStoreId, row.ToStoreName,
+            pageRequest, totalCount, row => new StockTransferListItemResponse(row.Id, row.TransferNumber, row.TransferCode, row.FromStoreId, row.FromStoreName, row.ToStoreId, row.ToStoreName,
             row.StatusCode, row.CreatedAt, row.ShippedAt, row.ClosedAt, row.QuantityScanned, row.QuantityShipped, row.QuantityReceived, row.QuantityMissing), cancellationToken);
     }
 
     private const string LossCaseSelectSql = """
-        select c.id as "Id", t.id as "TransferId", t.transfer_no as "TransferNumber", t.from_store_id as "FromStoreId", fs.name as "FromStoreName",
+        select c.id as "Id", t.id as "TransferId", t.transfer_no as "TransferNumber", t.transfer_code as "TransferCode", t.from_store_id as "FromStoreId", fs.name as "FromStoreName",
                t.to_store_id as "ToStoreId", ts.name as "ToStoreName", l.variant_id as "VariantId", va.barcode as "Barcode", pr.name as "ProductName",
                va.size_code as "SizeCode", c.qty as "Quantity", c.reason as "Reason", c.bearer as "BearerCode", c.status as "StatusCode", c.raised_at as "RaisedAt"
           from inv.transfer_loss_cases c
@@ -515,7 +515,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
          where c.company_id = {0}
         """;
 
-    private static TransferLossCaseResponse ToLossCase(LossCaseRow row) => new(row.Id, row.TransferId, row.TransferNumber, row.FromStoreId, row.FromStoreName, row.ToStoreId,
+    private static TransferLossCaseResponse ToLossCase(LossCaseRow row) => new(row.Id, row.TransferId, row.TransferNumber, row.TransferCode, row.FromStoreId, row.FromStoreName, row.ToStoreId,
         row.ToStoreName, row.VariantId, row.Barcode, row.ProductName, row.SizeCode, row.Quantity, row.Reason, row.BearerCode, row.StatusCode, row.RaisedAt);
 
     private async Task<IReadOnlyList<TransferLossCaseResponse>> QueryLossCasesAsync(string extraWhereSql, object[] parameters, CancellationToken cancellationToken)
@@ -587,11 +587,12 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var scope = filter.ScopeCode;
         var transferNumber = scope == "BY_TRANSFER" ? filter.TransferNumber : null;
+        var transferCode = scope == "BY_TRANSFER" && !string.IsNullOrWhiteSpace(filter.TransferCode) ? filter.TransferCode.Trim().ToUpperInvariant() : null;
         var storeId = scope == "BY_STORE" ? filter.StoreId : null;
         var maximumRows = InventoryRules.MaximumFileRows;
         var companyId = currentUser.CompanyId;
         var rows = await databaseContext.Database.SqlQuery<TransferReportRow>($"""
-            select t.id as "TransferId", t.transfer_no as "TransferNumber", fs.name as "FromStoreName", ts.name as "ToStoreName", t.status as "StatusCode",
+            select t.id as "TransferId", t.transfer_no as "TransferNumber", t.transfer_code as "TransferCode", fs.name as "FromStoreName", ts.name as "ToStoreName", t.status as "StatusCode",
                    t.created_at as "CreatedAt", va.barcode as "Barcode", pr.name as "ProductName", va.size_code as "SizeCode", l.qty_shipped as "QuantityShipped",
                    l.qty_received as "QuantityReceived", l.qty_missing as "QuantityMissing", cast(round(l.unit_cost) as bigint) as "UnitCostAmount",
                    to_char(timezone(co.timezone, t.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt"
@@ -604,13 +605,14 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
               join catalog.products pr on pr.company_id = va.company_id and pr.id = va.product_id
              where t.company_id = {companyId} and not t.is_deleted and t.status <> 'CANCELLED'
                and (cast({transferNumber} as bigint) is null or t.transfer_no = cast({transferNumber} as bigint))
+               and (cast({transferCode} as text) is null or upper(t.transfer_code) = cast({transferCode} as text))
                and (cast({storeId} as uuid) is null or t.from_store_id = cast({storeId} as uuid) or t.to_store_id = cast({storeId} as uuid))
                and (cast({savedRange.From} as timestamp) is null or timezone(co.timezone, t.created_at) >= cast({savedRange.From} as timestamp))
                and (cast({savedRange.Before} as timestamp) is null or timezone(co.timezone, t.created_at) < cast({savedRange.Before} as timestamp))
              order by t.created_at, t.transfer_no, pr.name, va.size_code, l.id
              limit {maximumRows}
             """).ToListAsync(cancellationToken);
-        var reportRows = rows.Select(row => new StockTransferReportRowResponse(row.TransferId, row.TransferNumber, row.FromStoreName, row.ToStoreName, row.StatusCode,
+        var reportRows = rows.Select(row => new StockTransferReportRowResponse(row.TransferId, row.TransferNumber, row.TransferCode, row.FromStoreName, row.ToStoreName, row.StatusCode,
             row.CreatedAt, row.Barcode, row.ProductName, row.SizeCode, row.QuantityShipped, row.QuantityReceived, row.QuantityMissing,
             (long)Math.Round(row.QuantityShipped * row.UnitCostAmount, MidpointRounding.AwayFromZero), row.SavedAt)).ToList();
         return new StockTransferReportResponse(reportRows, reportRows.Sum(row => row.QuantityShipped), reportRows.Sum(row => row.QuantityReceived),

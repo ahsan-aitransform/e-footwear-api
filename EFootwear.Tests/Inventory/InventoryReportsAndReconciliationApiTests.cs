@@ -70,6 +70,18 @@ public class InventoryReportsAndReconciliationApiTests(ApiTestEnvironment enviro
         var byStore = await GetJsonAsync(owner, $"{TransferReport}?scopeCode=BY_STORE&storeId={secondStoreId}");
         Assert.Equal(3, byStore.GetProperty("rows").GetArrayLength());
 
+        // every transfer has its own ID, numbered along its route, and the report can be asked for one by it (in any letter case)
+        var codes = all.GetProperty("rows").EnumerateArray().Select(row => row.GetProperty("transferCode").GetString()!).Distinct().ToList();
+        Assert.Equal(2, codes.Count);
+        Assert.StartsWith("ST-", codes[0]);
+        Assert.EndsWith("-001", codes[0]);
+        Assert.EndsWith("-002", codes[1]);
+        var byCode = await GetJsonAsync(owner, $"{TransferReport}?scopeCode=BY_TRANSFER&transferCode={codes[1].ToLowerInvariant()}");
+        Assert.Equal(otherTransferId, byCode.GetProperty("rows").EnumerateArray().Single().GetProperty("transferId").GetGuid());
+        var back = await CreateTransferAsync(owner, secondStoreId, scenario.FirstStoreId);
+        Assert.EndsWith("-001", back.GetProperty("transferCode").GetString());
+        Assert.NotEqual(codes[0], back.GetProperty("transferCode").GetString());
+
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync($"{TransferReport}?scopeCode=BY_TRANSFER")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync($"{TransferReport}?scopeCode=BY_STORE")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.GetAsync($"{TransferReport}?scopeCode=NONSENSE")).StatusCode);
