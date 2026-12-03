@@ -133,3 +133,43 @@ public sealed record StockAgingRowResponse(
 public sealed record StockAgingResponse(Guid? StoreId, bool IsTruncated, IReadOnlyList<StockAgingRowResponse> Rows);
 
 public sealed record StockAgingFilter(Guid? StoreId, Guid? CategoryId, Guid? BrandId, Guid? SeasonId, Guid? GenderId);
+
+/// <summary>
+/// One size of one stock audit, with everything the report shows. The book quantity is the stock now until the audit is posted, then the quantity the posting
+/// used. The values use the article's present purchase and sale price, as the audit screen does.
+/// </summary>
+public sealed record StockAuditReportRowResponse(
+    Guid AuditId,
+    long DocumentNumber,
+    DateOnly AuditDate,
+    string StatusCode,
+    Guid StoreId,
+    string StoreName,
+    string? Note,
+    string? StartedByName,
+    string StartedAt,
+    string? PostedByName,
+    string? PostedAt,
+    Guid VariantId,
+    string Barcode,
+    string ProductCode,
+    string ProductName,
+    string? CategoryName,
+    string? BrandName,
+    string? GenderName,
+    string? SeasonName,
+    string? ColorName,
+    string SizeCode,
+    decimal ExpectedQuantity,
+    decimal CountedQuantity,
+    decimal DifferenceQuantity,
+    long PurchasePriceAmount,
+    long SalePriceAmount,
+    long ExpectedPurchaseValueAmount,
+    long CountedPurchaseValueAmount,
+    long CountedSaleValueAmount,
+    long DifferencePurchaseValueAmount,
+    long DifferenceSaleValueAmount,
+    bool WasScanned);
+
+public sealed record StockAuditReportResponse(bool IsTruncated, IReadOnlyList<StockAuditReportRowResponse> Rows);

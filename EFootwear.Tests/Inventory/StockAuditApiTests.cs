@@ -51,6 +51,38 @@ public class StockAuditApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task The_stock_audit_report_shows_each_size_with_its_prices_values_and_who_posted_it()
+    {
+        var (scenario, _, item) = await NewShopAsync(stock: 10);
+        var auditId = (await CreateAuditAsync(scenario.OwnerClient, scenario.FirstStoreId)).GetProperty("id").GetGuid();
+        await ScanAuditAsync(scenario.OwnerClient, auditId, item.Barcode, 7);
+        var url = "/api/v1/business-reports/stock-audit?fromDate=2020-01-01&toDate=2099-12-31";
+
+        var counting = (await GetJsonAsync(scenario.OwnerClient, url)).GetProperty("rows")[0];
+        Assert.Equal("DRAFT", counting.GetProperty("statusCode").GetString());
+        Assert.Equal(-3, counting.GetProperty("differenceQuantity").GetDecimal());
+        Assert.Equal(-1_200, counting.GetProperty("differencePurchaseValueAmount").GetInt64());
+
+        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, $"{AuditUrl(auditId)}/post", new { includeUnscannedItems = false });
+        var row = (await GetJsonAsync(scenario.OwnerClient, $"{url}&statusCode=POSTED&storeId={scenario.FirstStoreId}")).GetProperty("rows")[0];
+        var purchase = row.GetProperty("purchasePriceAmount").GetInt64();
+        var sale = row.GetProperty("salePriceAmount").GetInt64();
+        Assert.Equal(10, row.GetProperty("expectedQuantity").GetDecimal());
+        Assert.Equal(7, row.GetProperty("countedQuantity").GetDecimal());
+        Assert.Equal(7 * purchase, row.GetProperty("countedPurchaseValueAmount").GetInt64());
+        Assert.Equal(7 * sale, row.GetProperty("countedSaleValueAmount").GetInt64());
+        Assert.Equal(-3 * sale, row.GetProperty("differenceSaleValueAmount").GetInt64());
+        Assert.NotNull(row.GetProperty("postedByName").GetString());
+        Assert.NotNull(row.GetProperty("postedAt").GetString());
+        Assert.Equal(0, (await GetJsonAsync(scenario.OwnerClient, $"{url}&statusCode=DRAFT")).GetProperty("rows").GetArrayLength());
+
+        var nothing = await scenario.SignInManagerWithPermissionsAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await nothing.GetAsync(url)).StatusCode);
+        var allowed = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Reports.StockAuditReport.View);
+        Assert.Equal(HttpStatusCode.OK, (await allowed.GetAsync(url)).StatusCode);
+    }
+
+    [Fact]
     public async Task A_correction_cannot_take_the_count_below_zero_and_an_unknown_barcode_is_refused()
     {
         var (scenario, _, item) = await NewShopAsync();

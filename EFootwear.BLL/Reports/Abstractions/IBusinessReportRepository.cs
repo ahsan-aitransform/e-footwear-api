@@ -21,4 +21,6 @@ public interface IBusinessReportRepository
     Task<CutSizeResponse> GetCutSizeAsync(CutSizeFilter filter, int rowLimit, CancellationToken cancellationToken);
 
     Task<DeadStockResponse> GetDeadStockAsync(SavedTimeRange savedRange, Guid? storeId, decimal minimumQuantitySold, int rowLimit, CancellationToken cancellationToken);
+
+    Task<StockAuditReportResponse> GetStockAuditAsync(SavedTimeRange savedRange, Guid? storeId, string? statusCode, int rowLimit, CancellationToken cancellationToken);
 }
