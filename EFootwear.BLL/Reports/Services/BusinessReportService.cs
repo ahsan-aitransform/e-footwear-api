@@ -66,6 +66,18 @@ public sealed class BusinessReportService(IBusinessReportRepository reportReposi
         return reportRepository.GetStockPositionAsync(filter with { GroupByCode = groupByCode }, StockRowLimit, cancellationToken);
     }
 
+    /// <summary>Dead Stock: products still in stock that sold fewer pieces than <paramref name="minimumQuantitySold"/> (1 = not sold at all) in the time chosen.</summary>
+    public Task<DeadStockResponse> GetDeadStockAsync(
+        DateOnly fromDate, DateOnly toDate, TimeOnly? fromTime, TimeOnly? toTime, Guid? storeId, decimal? minimumQuantitySold, CancellationToken cancellationToken)
+    {
+        var minimum = minimumQuantitySold ?? 1m;
+        if (minimum <= 0 || minimum > 1_000_000m)
+            throw new DomainException(ErrorKind.Validation, "Enter a minimum quantity sold of 1 or more.");
+        EnsureDateRange(fromDate, toDate);
+        EnsureStoreScope(storeId);
+        return reportRepository.GetDeadStockAsync(SavedTimeRange.Create(fromDate, fromTime, toDate, toTime), storeId, minimum, StockRowLimit, cancellationToken);
+    }
+
     private static void EnsureDateRange(DateOnly fromDate, DateOnly toDate)
     {
         if (fromDate > toDate)
