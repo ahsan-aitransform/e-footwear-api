@@ -41,8 +41,9 @@ public class ShoppingBagApiTests(ApiTestEnvironment environment)
     private static Dictionary<string, object?> SaleWithBags(
         Guid storeId, StockedItem item, Guid cashAccountId, int bags, Guid? clientTransactionId = null)
     {
+        // a sale takes no more bags than the pieces it sells, so it sells one piece for each bag
         var body = JsonSerializer.SerializeToElement(SaleBody(
-            storeId, [Line(item.VariantId, 1, 1_000)], [CashPayment(cashAccountId, 1_000)], clientTransactionId: clientTransactionId));
+            storeId, [Line(item.VariantId, bags, 1_000)], [CashPayment(cashAccountId, 1_000 * bags)], clientTransactionId: clientTransactionId));
         var fields = body.EnumerateObject().ToDictionary(property => property.Name, property => (object?)property.Value);
         fields["shoppingBagCount"] = bags;
         return fields;
@@ -140,7 +141,7 @@ public class ShoppingBagApiTests(ApiTestEnvironment environment)
         await PostSaleAsync(scenario.OwnerClient, body);
 
         Assert.Equal(3, invoice.GetProperty("shoppingBagCount").GetInt32());
-        Assert.Equal(1_000, invoice.GetProperty("netAmount").GetInt64());
+        Assert.Equal(3_000, invoice.GetProperty("netAmount").GetInt64());
         Assert.Equal(7, await BagsAsync(scenario.OwnerClient, scenario.FirstStoreId));
         var context = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(
             $"{SalesUrl}/{ApiRoutes.Sales.NewSaleEntryContext}?storeId={scenario.FirstStoreId}"));
@@ -164,6 +165,20 @@ public class ShoppingBagApiTests(ApiTestEnvironment environment)
         Assert.Equal(0, await InvoiceCountAsync(environment, scenario.CompanyId));
         Assert.Equal(10, await StockOnHandAsync(environment, scenario.CompanyId, scenario.FirstStoreId, item.VariantId));
         Assert.Equal(1, await BagsAsync(scenario.OwnerClient, scenario.FirstStoreId));
+    }
+
+    [Fact]
+    public async Task A_sale_cannot_take_more_bags_than_the_pieces_it_sells()
+    {
+        var (scenario, item, cashAccountId) = await NewShopAsync(bags: 10);
+        var body = SaleWithBags(scenario.FirstStoreId, item, cashAccountId, 2);
+        body["shoppingBagCount"] = 3;
+
+        var response = await scenario.OwnerClient.PostAsJsonAsync(NewSaleUrl, body);
+
+        TestScenarioBuilder.AssertStatus(HttpStatusCode.BadRequest, response);
+        Assert.Equal(0, await InvoiceCountAsync(environment, scenario.CompanyId));
+        Assert.Equal(10, await BagsAsync(scenario.OwnerClient, scenario.FirstStoreId));
     }
 
     [Fact]

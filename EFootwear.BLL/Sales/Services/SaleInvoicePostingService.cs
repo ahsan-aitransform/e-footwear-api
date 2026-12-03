@@ -115,7 +115,7 @@ public sealed class SaleInvoicePostingService(
         SaleRequestValidator.EnsureSaleHeaderIsWellFormed(request.ClientTransactionId, request.SaleDate, request.Description,
             request.WalkInCustomerName, request.WalkInCustomerMobile);
         SaleRequestValidator.EnsureSaleLinesAreWellFormed(request.Lines);
-        ShoppingBagRules.EnsureSaleCountIsValid(request.ShoppingBagCount);
+        ShoppingBagRules.EnsureSaleCountIsValid(request.ShoppingBagCount, request.Lines.Sum(line => line.Quantity));
         SaleRequestValidator.EnsurePaymentsAreWellFormed(request.Payments, request.CashReturnedAmount, await EnabledPaymentMethodCodesAsync(cancellationToken));
         return request with
         {

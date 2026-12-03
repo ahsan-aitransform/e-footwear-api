@@ -13,10 +13,14 @@ public static class ShoppingBagRules
     public const int NoteMaximumLength = 200;
     public const int MaximumDaysShown = 366;
 
-    public static void EnsureSaleCountIsValid(int count)
+    /// <param name="count">The bags of the sale.</param>
+    /// <param name="pieceCount">The pieces the sale sells: it takes no more bags than that.</param>
+    public static void EnsureSaleCountIsValid(int count, decimal pieceCount)
     {
         if (count is < 0 or > MaximumBagsPerSale)
             throw new DomainException(ErrorKind.Validation, $"The shopping bags of a sale must be between 0 and {MaximumBagsPerSale}.");
+        if (count > pieceCount)
+            throw new DomainException(ErrorKind.Validation, $"The shopping bags cannot be more than the {pieceCount:0.###} item(s) being sold.");
     }
 
     public static void EnsureStockChangeIsValid(int quantity)
