@@ -273,6 +273,7 @@ public static class ApiRoutes
         public const string SalesSummary = "sales-summary";
         public const string SalesByProduct = "sales-by-product";
         public const string StockPosition = "stock-position";
+        public const string DeadStock = "dead-stock";
     }
 
     /// <summary>Closing and reopening months of the books (Part 15).</summary>

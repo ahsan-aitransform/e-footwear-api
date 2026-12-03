@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace E_Footwear_Api.Controllers.Reports;
 
-/// <summary>Sales Summary, Sales by Product and Stock Position. Read-only. Leaving <c>storeId</c> empty means "all stores the caller may see".</summary>
+/// <summary>Sales Summary, Sales by Product, Stock Position and Dead Stock. Read-only. Leaving <c>storeId</c> empty means "all stores the caller may see".</summary>
 [ApiController]
 [Authorize(Policy = AuthorizationPolicies.CompanyUserOnly)]
 [Route(ApiRoutes.BusinessReports.Root)]
@@ -34,4 +34,11 @@ public sealed class BusinessReportsController(BusinessReportService businessRepo
         [FromQuery] Guid? storeId, [FromQuery] Guid? categoryId, [FromQuery] Guid? brandId, [FromQuery] Guid? seasonId, [FromQuery] Guid? genderId,
         [FromQuery] string? groupBy, CancellationToken cancellationToken) =>
         Ok(await businessReportService.GetStockPositionAsync(new StockPositionFilter(storeId, categoryId, brandId, seasonId, genderId, groupBy ?? "STORE"), cancellationToken));
+
+    [HttpGet(ApiRoutes.BusinessReports.DeadStock)]
+    [RequirePermission(PermissionCodes.Reports.DeadStockReport.View)]
+    public async Task<ActionResult<DeadStockResponse>> GetDeadStock(
+        [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
+        [FromQuery] Guid? storeId, [FromQuery] decimal? minimumQuantitySold, CancellationToken cancellationToken) =>
+        Ok(await businessReportService.GetDeadStockAsync(fromDate, toDate, fromTime, toTime, storeId, minimumQuantitySold, cancellationToken));
 }

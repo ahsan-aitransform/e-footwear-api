@@ -144,6 +144,67 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         return new StockPositionResponse(filter.GroupByCode, filter.StoreId, isTruncated, items);
     }
 
+    public async Task<DeadStockResponse> GetDeadStockAsync(SavedTimeRange savedRange, Guid? storeId, decimal minimumQuantitySold, int rowLimit, CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+        var companyId = currentUser.CompanyId;
+        var from = savedRange.From;
+        var before = savedRange.Before;
+        var fetchLimit = rowLimit + 1;
+
+        // Stock in hand per product and store, the pieces sold in the time chosen (returns count against them), and the last day the product sold in that store.
+        var rows = await databaseContext.Database.SqlQuery<DeadStockRow>($"""
+            with stock as (
+                select v.product_id, b.store_id, sum(b.qty_on_hand) as pieces, round(sum(b.qty_on_hand * b.avg_cost)) as cost_value
+                  from inv.stock_balances b
+                  join catalog.variants v on v.company_id = b.company_id and v.id = b.variant_id
+                 where b.company_id = {companyId} and b.qty_on_hand > 0
+                   and (cast({storeId} as uuid) is null or b.store_id = cast({storeId} as uuid))
+                 group by v.product_id, b.store_id
+            ), sold as (
+                select il.product_id, il.store_id,
+                       coalesce(sum(il.qty) filter (
+                           where (cast({from} as timestamp) is null or timezone(co.timezone, i.occurred_at) >= cast({from} as timestamp))
+                             and (cast({before} as timestamp) is null or timezone(co.timezone, i.occurred_at) < cast({before} as timestamp))), 0) as pieces_sold,
+                       max(timezone(co.timezone, i.occurred_at)) filter (where il.doc_type = 'SALE') as last_sold_at
+                  from sales.invoice_lines il
+                  join sales.invoices i on i.company_id = il.company_id and i.id = il.invoice_id and i.sale_date = il.sale_date
+                  join platform.companies co on co.id = il.company_id
+                 where il.company_id = {companyId} and i.status = 'POSTED'
+                   and (cast({storeId} as uuid) is null or il.store_id = cast({storeId} as uuid))
+                 group by il.product_id, il.store_id
+            )
+            select p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", s.id as "StoreId", s.name as "StoreName",
+                   cast(st.pieces as numeric) as "PiecesInStock", cast(coalesce(so.pieces_sold, 0) as numeric) as "PiecesSold",
+                   cast(so.last_sold_at as date) as "LastSoldOn", cast(st.cost_value as bigint) as "CostValueAmount"
+              from stock st
+              join catalog.products p on p.company_id = {companyId} and p.id = st.product_id
+              join core.stores s on s.company_id = {companyId} and s.id = st.store_id
+              left join sold so on so.product_id = st.product_id and so.store_id = st.store_id
+             where coalesce(so.pieces_sold, 0) < {minimumQuantitySold}
+             order by so.last_sold_at nulls first, st.cost_value desc, p.name, s.name
+             limit {fetchLimit}
+            """).ToListAsync(cancellationToken);
+
+        var isTruncated = rows.Count > rowLimit;
+        var items = rows.Take(rowLimit).Select(row => new DeadStockRowResponse(
+            row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName, row.PiecesInStock, row.PiecesSold, row.LastSoldOn, row.CostValueAmount)).ToList();
+        return new DeadStockResponse(storeId, minimumQuantitySold, isTruncated, items);
+    }
+
+    private sealed class DeadStockRow
+    {
+        public Guid ProductId { get; set; }
+        public string ProductCode { get; set; } = "";
+        public string ProductName { get; set; } = "";
+        public Guid StoreId { get; set; }
+        public string StoreName { get; set; } = "";
+        public decimal PiecesInStock { get; set; }
+        public decimal PiecesSold { get; set; }
+        public DateOnly? LastSoldOn { get; set; }
+        public long CostValueAmount { get; set; }
+    }
+
     private sealed class SalesSummaryRow
     {
         public DateOnly PeriodStart { get; set; }

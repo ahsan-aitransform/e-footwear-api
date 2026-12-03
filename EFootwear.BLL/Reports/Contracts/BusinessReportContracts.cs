@@ -49,3 +49,17 @@ public sealed record StockPositionRowResponse(
 public sealed record StockPositionResponse(string GroupByCode, Guid? StoreId, bool IsTruncated, IReadOnlyList<StockPositionRowResponse> Rows);
 
 public sealed record StockPositionFilter(Guid? StoreId, Guid? CategoryId, Guid? BrandId, Guid? SeasonId, Guid? GenderId, string GroupByCode);
+
+/// <summary>Stock in hand of a product in one store that sold fewer pieces than asked in the time chosen. <c>LastSoldOn</c> is the last day the product sold in that store at all (empty if never).</summary>
+public sealed record DeadStockRowResponse(
+    Guid ProductId,
+    string ProductCode,
+    string ProductName,
+    Guid StoreId,
+    string StoreName,
+    decimal PiecesInStock,
+    decimal PiecesSold,
+    DateOnly? LastSoldOn,
+    long CostValueAmount);
+
+public sealed record DeadStockResponse(Guid? StoreId, decimal MinimumQuantitySold, bool IsTruncated, IReadOnlyList<DeadStockRowResponse> Rows);

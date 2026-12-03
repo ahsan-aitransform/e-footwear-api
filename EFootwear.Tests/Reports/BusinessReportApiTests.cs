@@ -135,6 +135,48 @@ public class BusinessReportApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task Dead_stock_lists_the_products_in_stock_that_sold_less_than_the_minimum_in_the_time_chosen()
+    {
+        var scenario = await OwnerCompanyScenario.CreateAsync(environment);
+        var lookups = await CatalogueTestHelpers.CreateLookupsAsync(scenario.OwnerClient);
+        var a = await CreateStockedItemAsync(environment, scenario, lookups, "Gents Sandal", 1_000, 10);
+        var b = await CreateStockedItemAsync(environment, scenario, lookups, "Kids Shoe", 500, 5);
+        var never = await CreateStockedItemAsync(environment, scenario, lookups, "Old Slipper", 300, 4);
+        await PostSimpleCashSaleAsync(environment, scenario, a, 2);
+        await PostSimpleCashSaleAsync(environment, scenario, b, 1);
+
+        // fewer than 1 sold: only the product that never sold
+        var notSold = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.DeadStock}?{WholeRange}");
+        var notSoldRow = notSold.GetProperty("rows").EnumerateArray().Single();
+        Assert.Equal(never.ProductId, notSoldRow.GetProperty("productId").GetGuid());
+        Assert.Equal(4, notSoldRow.GetProperty("piecesInStock").GetDecimal());
+        Assert.Equal(0, notSoldRow.GetProperty("piecesSold").GetDecimal());
+        Assert.Equal(JsonValueKind.Null, notSoldRow.GetProperty("lastSoldOn").ValueKind);
+        Assert.Equal(1, notSold.GetProperty("minimumQuantitySold").GetDecimal());
+
+        // fewer than 2 sold: the one that sold 1 as well, with the day it last sold; the one that sold 2 stays out
+        var lessThanTwo = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.DeadStock}?{WholeRange}&minimumQuantitySold=2&storeId={scenario.FirstStoreId}");
+        var rows = lessThanTwo.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal([never.ProductId, b.ProductId], rows.Select(row => row.GetProperty("productId").GetGuid()));
+        Assert.Equal(1, rows[1].GetProperty("piecesSold").GetDecimal());
+        Assert.Equal(4, rows[1].GetProperty("piecesInStock").GetDecimal());
+        Assert.NotEqual(JsonValueKind.Null, rows[1].GetProperty("lastSoldOn").ValueKind);
+        Assert.DoesNotContain(rows, row => row.GetProperty("productId").GetGuid() == a.ProductId);
+
+        // sales outside the time chosen do not count, but the last sold day still shows
+        var pastOnly = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.DeadStock}?fromDate=2020-01-01&toDate=2020-01-31");
+        Assert.Equal(3, pastOnly.GetProperty("rows").GetArrayLength());
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.DeadStock}?{WholeRange}&minimumQuantitySold=0")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.DeadStock}?fromDate=2026-12-01&toDate=2026-11-01")).StatusCode);
+
+        var nothing = await scenario.SignInManagerWithPermissionsAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await nothing.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.DeadStock}?{WholeRange}")).StatusCode);
+        var allowed = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Reports.DeadStockReport.View);
+        Assert.Equal(HttpStatusCode.OK, (await allowed.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.DeadStock}?{WholeRange}")).StatusCode);
+    }
+
+    [Fact]
     public async Task Every_business_report_needs_its_own_screen_permission()
     {
         var (scenario, _, _) = await ShopWithSalesAsync();
