@@ -43,7 +43,8 @@ internal static class CommissionEntrySql
         e.entry_type as "EntryTypeCode", e.calc_type as "CalculationTypeCode", e.rate as "Rate", e.fixed_amount as "FixedAmountPerPiece",
         e.qty as "Quantity", e.base_amount as "BaseAmount", e.commission_amount as "CommissionAmount", e.status as "StatusCode",
         e.approved_at as "ApprovedAt", l.period_month as "SalaryMonth",
-        to_char(timezone(co.timezone, e.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt"
+        to_char(timezone(co.timezone, e.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt",
+        coalesce(nullif(btrim(p.designation), ''), case when p.is_manager then 'Manager' else 'Salesman' end) as "StaffDesignation"
         """;
 
     /// <summary>
@@ -58,11 +59,12 @@ internal static class CommissionEntrySql
         case when count(distinct e.fixed_amount) = 1 then max(e.fixed_amount) end as "FixedAmountPerPiece",
         sum(e.qty) as "Quantity", cast(sum(e.base_amount) as bigint) as "BaseAmount", cast(sum(e.commission_amount) as bigint) as "CommissionAmount",
         e.status as "StatusCode", max(e.approved_at) as "ApprovedAt", l.period_month as "SalaryMonth",
-        to_char(timezone(co.timezone, max(e.created_at)), 'YYYY-MM-DD HH24:MI') as "SavedAt"
+        to_char(timezone(co.timezone, max(e.created_at)), 'YYYY-MM-DD HH24:MI') as "SavedAt",
+        coalesce(nullif(btrim(p.designation), ''), case when p.is_manager then 'Manager' else 'Salesman' end) as "StaffDesignation"
         """;
 
     public const string InvoiceGroupBy = """
-        group by e.store_id, s.name, e.staff_id, p.code, p.name, e.sale_date, e.invoice_id, i.invoice_no, e.entry_type, e.status, l.period_month, co.timezone
+        group by e.store_id, s.name, e.staff_id, p.code, p.name, e.sale_date, e.invoice_id, i.invoice_no, e.entry_type, e.status, l.period_month, co.timezone, p.designation, p.is_manager
         """;
 
     internal sealed class EntryRow
@@ -89,10 +91,11 @@ internal static class CommissionEntrySql
         public DateTimeOffset? ApprovedAt { get; set; }
         public DateOnly? SalaryMonth { get; set; }
         public string SavedAt { get; set; } = "";
+        public string StaffDesignation { get; set; } = "";
     }
 
     internal static CommissionEntryResponse ToResponse(EntryRow row) => new(
         row.Id, row.StoreId, row.StoreName, row.StaffId, row.StaffCode, row.StaffName, row.PlanId, row.PlanName, row.SaleDate, row.InvoiceId,
         row.InvoiceNumber, row.EntryTypeCode, row.CalculationTypeCode, row.Rate, row.FixedAmountPerPiece, row.Quantity, row.BaseAmount,
-        row.CommissionAmount, row.StatusCode, row.ApprovedAt, row.SalaryMonth, row.SavedAt);
+        row.CommissionAmount, row.StatusCode, row.ApprovedAt, row.SalaryMonth, row.SavedAt, row.StaffDesignation);
 }

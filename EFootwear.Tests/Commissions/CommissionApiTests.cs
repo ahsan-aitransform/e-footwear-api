@@ -45,6 +45,7 @@ public class CommissionApiTests(ApiTestEnvironment environment)
             Assert.Equal("EARN", entry.GetProperty("entryTypeCode").GetString());
             Assert.Equal("PENDING", entry.GetProperty("statusCode").GetString());
             Assert.Equal(3m, entry.GetProperty("rate").GetDecimal());
+            Assert.False(string.IsNullOrEmpty(entry.GetProperty("staffDesignation").GetString()));
         });
         var totals = await GetTotalsAsync(scenario.OwnerClient);
         Assert.Equal(90, totals.GetProperty("totalAmount").GetInt64());      // 3 percent of 3 000
