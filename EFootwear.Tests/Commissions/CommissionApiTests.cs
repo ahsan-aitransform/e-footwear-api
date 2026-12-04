@@ -67,6 +67,27 @@ public class CommissionApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task Approving_one_entry_leaves_the_commission_of_other_invoices_waiting()
+    {
+        var (scenario, item, salesmanId) = await NewShopWithSalesmanAsync(environment);
+        await CreateSalesmanPlanAsync(scenario.OwnerClient, salesmanId, 3m);
+        await PostSaleBySalesmanAsync(environment, scenario, item, 2, salesmanId);
+        await PostSaleBySalesmanAsync(environment, scenario, item, 1, salesmanId);
+        var entries = await ListEntriesAsync(scenario.OwnerClient);
+        var first = entries.GetProperty("items").EnumerateArray().Single(entry => entry.GetProperty("commissionAmount").GetInt64() == 60);
+
+        var url = $"/api/v1/commissions/entries/{first.GetProperty("id").GetGuid()}/approve";
+        var approved = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PostAsync(url, null));
+        var again = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PostAsync(url, null));
+
+        Assert.Equal(1, approved.GetProperty("approvedEntryCount").GetInt32());
+        Assert.Equal(0, again.GetProperty("approvedEntryCount").GetInt32());
+        var totals = await GetTotalsAsync(scenario.OwnerClient);
+        Assert.Equal(60, totals.GetProperty("approvedAmount").GetInt64());
+        Assert.Equal(30, totals.GetProperty("pendingAmount").GetInt64());
+    }
+
+    [Fact]
     public async Task A_fixed_amount_per_piece_pays_for_every_piece_sold()
     {
         var (scenario, item, salesmanId) = await NewShopWithSalesmanAsync(environment);

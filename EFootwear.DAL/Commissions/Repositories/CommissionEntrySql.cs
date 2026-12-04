@@ -46,6 +46,25 @@ internal static class CommissionEntrySql
         to_char(timezone(co.timezone, e.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt"
         """;
 
+    /// <summary>
+    /// The entries list shows one row per invoice and person, adding up the sold lines. Commission taken back, and parts that stand differently (status or
+    /// salary month), stay on rows of their own. Used with <see cref="FromAndWhere"/> and followed by <see cref="InvoiceGroupBy"/>.
+    /// </summary>
+    public const string InvoiceColumns = """
+        (array_agg(e.id order by e.id))[1] as "Id", e.store_id as "StoreId", s.name as "StoreName", e.staff_id as "StaffId", p.code as "StaffCode",
+        p.name as "StaffName", (array_agg(e.plan_id order by e.id))[1] as "PlanId", string_agg(distinct pl.name, ', ') as "PlanName",
+        e.sale_date as "SaleDate", e.invoice_id as "InvoiceId", i.invoice_no as "InvoiceNumber", e.entry_type as "EntryTypeCode",
+        min(e.calc_type) as "CalculationTypeCode", case when count(distinct e.rate) = 1 then max(e.rate) end as "Rate",
+        case when count(distinct e.fixed_amount) = 1 then max(e.fixed_amount) end as "FixedAmountPerPiece",
+        sum(e.qty) as "Quantity", cast(sum(e.base_amount) as bigint) as "BaseAmount", cast(sum(e.commission_amount) as bigint) as "CommissionAmount",
+        e.status as "StatusCode", max(e.approved_at) as "ApprovedAt", l.period_month as "SalaryMonth",
+        to_char(timezone(co.timezone, max(e.created_at)), 'YYYY-MM-DD HH24:MI') as "SavedAt"
+        """;
+
+    public const string InvoiceGroupBy = """
+        group by e.store_id, s.name, e.staff_id, p.code, p.name, e.sale_date, e.invoice_id, i.invoice_no, e.entry_type, e.status, l.period_month, co.timezone
+        """;
+
     internal sealed class EntryRow
     {
         public Guid Id { get; set; }

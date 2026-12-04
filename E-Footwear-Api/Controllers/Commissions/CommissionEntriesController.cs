@@ -34,4 +34,10 @@ public sealed class CommissionEntriesController(CommissionEntryService commissio
     [RequirePermission(PermissionCodes.RestrictedOperations.ExpensesAndPayroll.CommissionApprove)]
     public async Task<ActionResult<ApproveCommissionsResponse>> Approve(ApproveCommissionsRequest request, CancellationToken cancellationToken) =>
         Ok(await commissionEntryService.ApproveAsync(request, cancellationToken));
+
+    [HttpPost(ApiRoutes.Commissions.ApproveEntry)]
+    [RequirePermission(PermissionCodes.Commissions.CommissionEntries.Approve)]
+    [RequirePermission(PermissionCodes.RestrictedOperations.ExpensesAndPayroll.CommissionApprove)]
+    public async Task<ActionResult<ApproveCommissionsResponse>> ApproveOne(Guid entryId, CancellationToken cancellationToken) =>
+        Ok(await commissionEntryService.ApproveOneAsync(entryId, cancellationToken));
 }

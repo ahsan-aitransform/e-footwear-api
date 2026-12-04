@@ -57,7 +57,7 @@ public sealed class StaffMemberRepository(DatabaseSession databaseSession, ICurr
         if (storeId is not null) staff = staff.Where(member => member.CurrentStoreId == storeId);
 
         return await staff.OrderBy(member => member.Name).ThenBy(member => member.Id).Take(maximumItemCount)
-            .Select(member => new StaffMemberLookupItemResponse(member.Id, member.Code, member.Name, member.Phone, member.CurrentStoreId))
+            .Select(member => new StaffMemberLookupItemResponse(member.Id, member.Code, member.Name, member.Phone, member.CurrentStoreId, member.IsManager))
             .ToListAsync(cancellationToken);
     }
 

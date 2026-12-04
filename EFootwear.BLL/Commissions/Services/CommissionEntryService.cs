@@ -46,6 +46,15 @@ public sealed class CommissionEntryService(
         return new ApproveCommissionsResponse(approvedEntryCount);
     }
 
+    public async Task<ApproveCommissionsResponse> ApproveOneAsync(Guid entryId, CancellationToken cancellationToken)
+    {
+        var approvedEntryCount = await commissionEntryRepository.ApproveInvoiceAsync(entryId, currentUser.UserId, cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
+        logger.LogInformation("{ApprovedEntryCount} commission entries of the invoice of entry {EntryId} approved by user {UserId}",
+            approvedEntryCount, entryId, currentUser.UserId);
+        return new ApproveCommissionsResponse(approvedEntryCount);
+    }
+
     private async Task EnsureFilterIsValidAsync(CommissionEntrySearchRequest filter, CancellationToken cancellationToken)
     {
         if (filter.StoreId is { } storeId) await storeAccessGuard.EnsureAccessibleAsync(storeId, cancellationToken);

@@ -28,7 +28,7 @@ public sealed class CommissionEntryRepository(DatabaseSession databaseSession, I
         var filterParameters = BuildFilterParameters(filter, pageRequest.SearchText is null ? null : EFootwear.DAL.Common.LikePattern.Contains(pageRequest.SearchText));
 
         var totalCount = await databaseContext.Database
-            .SqlQueryRaw<long>($"select count(*) as \"Value\" {CommissionEntrySql.FromAndWhere}", filterParameters)
+            .SqlQueryRaw<long>($"select count(*) as \"Value\" from (select 1 {CommissionEntrySql.FromAndWhere} {CommissionEntrySql.InvoiceGroupBy}) grouped", filterParameters)
             .SingleAsync(cancellationToken);
         if (totalCount == 0) return PagedResult<CommissionEntryResponse>.Empty(pageRequest);
 
@@ -36,7 +36,7 @@ public sealed class CommissionEntryRepository(DatabaseSession databaseSession, I
             .Descending(row => row.SaleDate).Descending(row => row.InvoiceNumber).Ascending(row => row.StaffName).Ascending(row => row.Id);
 
         return await databaseContext.Database
-            .SqlQueryRaw<CommissionEntrySql.EntryRow>($"select {CommissionEntrySql.Columns} {CommissionEntrySql.FromAndWhere}", filterParameters)
+            .SqlQueryRaw<CommissionEntrySql.EntryRow>($"select {CommissionEntrySql.InvoiceColumns} {CommissionEntrySql.FromAndWhere} {CommissionEntrySql.InvoiceGroupBy}", filterParameters)
             .ToCursorPageAsync(order, pageRequest, totalCount, CommissionEntrySql.ToResponse, cancellationToken);
     }
 
@@ -48,7 +48,7 @@ public sealed class CommissionEntryRepository(DatabaseSession databaseSession, I
                    cast(coalesce(sum(e.commission_amount) filter (where e.status in ('APPROVED', 'ON_HOLD')), 0) as bigint) as "ApprovedAmount",
                    cast(coalesce(sum(e.commission_amount) filter (where e.status = 'PAID'), 0) as bigint) as "PaidAmount",
                    cast(coalesce(sum(e.commission_amount), 0) as bigint) as "TotalAmount",
-                   count(*) as "EntryCount"
+                   count(distinct (e.invoice_id, e.staff_id, e.entry_type, e.status, e.sale_date, l.period_month)) as "EntryCount"
             {{CommissionEntrySql.FromAndWhere}}
             """, BuildFilterParameters(filter, null)).SingleAsync(cancellationToken);
         return new CommissionEntryTotalsResponse(totals.PendingAmount, totals.ApprovedAmount, totals.PaidAmount, totals.TotalAmount, totals.EntryCount);
@@ -61,6 +61,32 @@ public sealed class CommissionEntryRepository(DatabaseSession databaseSession, I
         return await databaseContext.Database.SqlQuery<int>($"""
             select hr.approve_commissions({companyId}, {storeId}, {fromDate}, {toDate}, {userId}) as "Value"
             """).SingleAsync(cancellationToken);
+    }
+
+    // The same permission check and manager rule as hr.approve_commissions; a manager plan's minimum is measured on the store's sales of the sale's month.
+    public async Task<int> ApproveInvoiceAsync(Guid entryId, Guid userId, CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+        var companyId = currentUser.CompanyId;
+        var hasAllStores = currentUser.HasAccessToAllStores;
+        var storeIds = currentUser.AssignedStoreIds.ToArray();
+        await databaseContext.Database.ExecuteSqlAsync(
+            $"select sec.require_permission({companyId}, {userId}, 'COMMISSION_APPROVE')", cancellationToken);
+        return await databaseContext.Database.ExecuteSqlAsync($"""
+            update hr.commission_entries e
+               set status = 'APPROVED', approved_by = {userId}, approved_at = now()
+              from hr.commission_entries chosen, hr.commission_plans p
+             where chosen.company_id = {companyId} and chosen.id = {entryId}
+               and ({hasAllStores} or chosen.store_id = any({storeIds}))
+               and e.company_id = chosen.company_id and e.store_id = chosen.store_id
+               and e.invoice_id = chosen.invoice_id and e.staff_id = chosen.staff_id and e.status = 'PENDING'
+               and p.company_id = e.company_id and p.id = e.plan_id
+               and (p.applies_to = 'SALESMAN' or p.min_store_sales <= (
+                       select coalesce(sum(l.net_amount), 0) from sales.invoice_lines l
+                        where l.company_id = e.company_id and l.store_id = e.store_id
+                          and l.sale_date >= cast(date_trunc('month', e.sale_date) as date)
+                          and l.sale_date < cast(date_trunc('month', e.sale_date) + interval '1 month' as date)))
+            """, cancellationToken);
     }
 
     private object?[] BuildFilterParameters(CommissionEntrySearchRequest filter, string? searchPattern) =>
