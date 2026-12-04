@@ -74,7 +74,10 @@ public sealed record StockPositionRowResponse(
     string StoreName,
     decimal PieceCount,
     long CostValueAmount,
-    long SaleValueAmount);
+    long SaleValueAmount,
+    string? ColorName = null,
+    string? SizeCode = null,
+    string? Barcode = null);
 
 public sealed record StockPositionResponse(string GroupByCode, Guid? StoreId, bool IsTruncated, IReadOnlyList<StockPositionRowResponse> Rows);
 

@@ -17,7 +17,7 @@ public sealed class BusinessReportService(IBusinessReportRepository reportReposi
     public const string GroupByWeek = "WEEK";
     public const string GroupByMonth = "MONTH";
 
-    public static readonly IReadOnlyList<string> StockGroupCodes = ["STORE", "CATEGORY", "BRAND", "SEASON", "GENDER", "PRODUCT"];
+    public static readonly IReadOnlyList<string> StockGroupCodes = ["STORE", "CATEGORY", "BRAND", "SEASON", "GENDER", "PRODUCT", "DETAIL"];
 
     public static readonly IReadOnlyList<string> SalesDimensionCodes = ["PRODUCT", "VENDOR", "CATEGORY", "GENDER", "SEASON", "SALESMAN"];
 
@@ -62,7 +62,7 @@ public sealed class BusinessReportService(IBusinessReportRepository reportReposi
     {
         var groupByCode = string.IsNullOrWhiteSpace(filter.GroupByCode) ? "STORE" : filter.GroupByCode.Trim().ToUpperInvariant();
         if (!StockGroupCodes.Contains(groupByCode))
-            throw new DomainException(ErrorKind.Validation, "Group the stock by store, category, brand, season, gender or product.");
+            throw new DomainException(ErrorKind.Validation, "Group the stock by store, category, brand, season, gender, product, or product and size.");
         EnsureStoreScope(filter.StoreId);
         return reportRepository.GetStockPositionAsync(filter with { GroupByCode = groupByCode }, StockRowLimit, cancellationToken);
     }

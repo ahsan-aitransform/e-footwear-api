@@ -179,13 +179,17 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
             "SEASON" => ("coalesce(cast(p.season_id as text), '')", "coalesce(g.name, 'No season')", "left join master.seasons g on g.company_id = p.company_id and g.id = p.season_id"),
             "GENDER" => ("coalesce(cast(p.gender_id as text), '')", "coalesce(g.name, 'No gender')", "left join master.genders g on g.company_id = p.company_id and g.id = p.gender_id"),
             "PRODUCT" => ("cast(p.id as text)", "p.name", ""),
+            // one row per product, colour and size (a variant) in each store
+            "DETAIL" => ("cast(v.id as text)", "p.name", "left join master.colors g on g.company_id = v.company_id and g.id = v.color_id"),
             _ => ("cast(s.id as text)", "s.name", ""),
         };
+        var isDetail = filter.GroupByCode == "DETAIL";
         var sql = """
             select __KEY__ as "GroupKey", __NAME__ as "GroupName", s.id as "StoreId", s.name as "StoreName",
                    cast(coalesce(sum(b.qty_on_hand), 0) as numeric) as "PieceCount",
                    cast(coalesce(round(sum(b.qty_on_hand * b.avg_cost)), 0) as bigint) as "CostValueAmount",
-                   cast(coalesce(round(sum(b.qty_on_hand * coalesce(o.sale_price, vp.sale_price, 0))), 0) as bigint) as "SaleValueAmount"
+                   cast(coalesce(round(sum(b.qty_on_hand * coalesce(o.sale_price, vp.sale_price, 0))), 0) as bigint) as "SaleValueAmount",
+                   __COLOR__ as "ColorName", __SIZE__ as "SizeCode", __BARCODE__ as "Barcode"
               from inv.stock_balances b
               join catalog.variants v on v.company_id = b.company_id and v.id = b.variant_id
               join catalog.products p on p.company_id = v.company_id and p.id = v.product_id
@@ -199,10 +203,14 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
                and (cast({3} as uuid) is null or p.brand_id = cast({3} as uuid))
                and (cast({4} as uuid) is null or p.season_id = cast({4} as uuid))
                and (cast({5} as uuid) is null or p.gender_id = cast({5} as uuid))
-             group by __KEY__, __NAME__, s.id, s.name
-             order by __NAME__, s.name
+             group by __KEY__, __NAME__, s.id, s.name__DETAILGROUP__
+             order by __NAME____DETAILORDER__, s.name
              limit {6}
-            """.Replace("__KEY__", key).Replace("__NAME__", name).Replace("__JOIN__", join);
+            """.Replace("__COLOR__", isDetail ? "g.name" : "cast(null as text)").Replace("__SIZE__", isDetail ? "v.size_code" : "cast(null as text)")
+            .Replace("__BARCODE__", isDetail ? "v.barcode" : "cast(null as text)")
+            .Replace("__DETAILGROUP__", isDetail ? ", g.name, v.size_code, v.barcode" : "")
+            .Replace("__DETAILORDER__", isDetail ? ", g.name, length(v.size_code), v.size_code, cast(v.id as text)" : "")
+            .Replace("__KEY__", key).Replace("__NAME__", name).Replace("__JOIN__", join);
 
         var rows = await databaseContext.Database.SqlQueryRaw<StockRow>(sql,
             currentUser.CompanyId, (object?)filter.StoreId ?? DBNull.Value, (object?)filter.CategoryId ?? DBNull.Value, (object?)filter.BrandId ?? DBNull.Value,
@@ -210,7 +218,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
 
         var isTruncated = rows.Count > rowLimit;
         var items = rows.Take(rowLimit).Select(row => new StockPositionRowResponse(
-            row.GroupKey, row.GroupName, row.StoreId, row.StoreName, row.PieceCount, row.CostValueAmount, row.SaleValueAmount)).ToList();
+            row.GroupKey, row.GroupName, row.StoreId, row.StoreName, row.PieceCount, row.CostValueAmount, row.SaleValueAmount, row.ColorName, row.SizeCode, row.Barcode)).ToList();
         return new StockPositionResponse(filter.GroupByCode, filter.StoreId, isTruncated, items);
     }
 
@@ -629,6 +637,9 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
 
     private sealed class StockRow
     {
+        public string? ColorName { get; set; }
+        public string? SizeCode { get; set; }
+        public string? Barcode { get; set; }
         public string GroupKey { get; set; } = "";
         public string GroupName { get; set; } = "";
         public Guid StoreId { get; set; }

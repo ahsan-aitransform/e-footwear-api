@@ -140,6 +140,12 @@ public class BusinessReportApiTests(ApiTestEnvironment environment)
         Assert.Equal(8_000, productRows[0].GetProperty("saleValueAmount").GetInt64());
         Assert.Equal(a.ProductId.ToString(), productRows[0].GetProperty("groupKey").GetString());
 
+        var detail = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.StockPosition}?groupBy=DETAIL");
+        var detailRows = detail.GetProperty("rows").EnumerateArray().ToList();
+        Assert.Equal(12, detailRows.Sum(row => row.GetProperty("pieceCount").GetDecimal()));
+        Assert.All(detailRows, row => Assert.False(string.IsNullOrEmpty(row.GetProperty("sizeCode").GetString())));
+        Assert.All(detailRows, row => Assert.False(string.IsNullOrEmpty(row.GetProperty("barcode").GetString())));
+
         // a group that no product belongs to leaves nothing; an unknown group is refused
         var otherCategory = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.StockPosition}?categoryId={Guid.NewGuid()}");
         Assert.Empty(otherCategory.GetProperty("rows").EnumerateArray());
