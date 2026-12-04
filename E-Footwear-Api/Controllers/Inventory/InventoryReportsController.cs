@@ -1,3 +1,4 @@
+using EFootwear.BLL.Common;
 using E_Footwear_Api.Authorization;
 using E_Footwear_Api.Routing;
 using EFootwear.BLL.Inventory.Contracts;
@@ -17,13 +18,13 @@ public sealed class InventoryReportsController(InventoryReportService inventoryR
     [HttpGet(ApiRoutes.Inventory.StockAdjustmentReport)]
     [RequirePermission(PermissionCodes.Reports.StockAdjustmentReport.View)]
     public async Task<ActionResult<StockAdjustmentReportResponse>> GetAdjustmentReport(
-        [FromQuery] StockAdjustmentSearchFilter filter, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime, CancellationToken cancellationToken) =>
-        Ok(await inventoryReportService.GetAdjustmentReportAsync(filter, fromTime, toTime, cancellationToken));
+        [FromQuery] StockAdjustmentSearchFilter filter, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime, [FromQuery] ProductAttributeFilter attributes, CancellationToken cancellationToken) =>
+        Ok(await inventoryReportService.GetAdjustmentReportAsync(filter, fromTime, toTime, attributes, cancellationToken));
 
     [HttpGet(ApiRoutes.Inventory.StockTransferReport)]
     [RequirePermission(PermissionCodes.Reports.StockTransferReport.View)]
-    public async Task<ActionResult<StockTransferReportResponse>> GetTransferReport([FromQuery] StockTransferReportFilter filter, CancellationToken cancellationToken) =>
-        Ok(await inventoryReportService.GetTransferReportAsync(filter, cancellationToken));
+    public async Task<ActionResult<StockTransferReportResponse>> GetTransferReport([FromQuery] StockTransferReportFilter filter, [FromQuery] ProductAttributeFilter attributes, CancellationToken cancellationToken) =>
+        Ok(await inventoryReportService.GetTransferReportAsync(filter, attributes, cancellationToken));
 
     [HttpGet(ApiRoutes.Inventory.StockReconciliation)]
     [RequirePermission(PermissionCodes.Inventory.StockReconciliation.View)]

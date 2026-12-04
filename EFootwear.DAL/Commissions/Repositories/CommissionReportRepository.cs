@@ -27,7 +27,7 @@ public sealed class CommissionReportRepository(DatabaseSession databaseSession, 
                    cast(coalesce(sum(e.commission_amount) filter (where e.status in ('APPROVED', 'ON_HOLD')), 0) as bigint) as "TotalApprovedAmount",
                    cast(coalesce(sum(e.commission_amount) filter (where e.status = 'PAID'), 0) as bigint) as "TotalPaidAmount",
                    count(distinct e.staff_id) as "StaffCount"
-            {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}
+            {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}{{CommissionEntrySql.OfProducts}}
             """, filterParameters).SingleAsync(cancellationToken);
 
         var parameters = filterParameters.Concat(new object?[] { rowLimit + 1 }).ToArray();
@@ -40,10 +40,10 @@ public sealed class CommissionReportRepository(DatabaseSession databaseSession, 
                    cast(coalesce(sum(e.commission_amount) filter (where e.status = 'PENDING'), 0) as bigint) as "PendingAmount",
                    cast(coalesce(sum(e.commission_amount) filter (where e.status in ('APPROVED', 'ON_HOLD')), 0) as bigint) as "ApprovedAmount",
                    cast(coalesce(sum(e.commission_amount) filter (where e.status = 'PAID'), 0) as bigint) as "PaidAmount"
-            {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}
+            {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}{{CommissionEntrySql.OfProducts}}
              group by e.staff_id, p.code, p.name, e.store_id, s.name
              order by p.name, e.staff_id, s.name
-             limit {11}
+             limit {15}
             """, parameters).ToListAsync(cancellationToken);
 
         return new CommissionSummaryReportResponse(
@@ -63,14 +63,14 @@ public sealed class CommissionReportRepository(DatabaseSession databaseSession, 
             select cast(coalesce(sum(e.base_amount), 0) as bigint) as "TotalBaseAmount",
                    cast(coalesce(sum(e.commission_amount), 0) as bigint) as "TotalCommissionAmount",
                    count(*) as "EntryCount"
-            {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}
+            {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}{{CommissionEntrySql.OfProducts}}
             """, filterParameters).SingleAsync(cancellationToken);
 
         var parameters = filterParameters.Concat(new object?[] { rowLimit + 1 }).ToArray();
         var rows = await databaseContext.Database.SqlQueryRaw<CommissionEntrySql.EntryRow>($$"""
-            select {{CommissionEntrySql.Columns}} {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}
+            select {{CommissionEntrySql.Columns}} {{CommissionEntrySql.FromAndWhere}}{{CommissionEntrySql.SavedInRange}}{{CommissionEntrySql.OfProducts}}
              order by p.name, e.sale_date, i.invoice_no, e.id
-             limit {11}
+             limit {15}
             """, parameters).ToListAsync(cancellationToken);
 
         return new CommissionDetailReportResponse(
@@ -85,6 +85,7 @@ public sealed class CommissionReportRepository(DatabaseSession databaseSession, 
         [
             currentUser.CompanyId, request.StoreId, request.StaffId, null, null, null,
             currentUser.HasAccessToAllStores, currentUser.AssignedStoreIds.ToArray(), null, savedRange.From, savedRange.Before,
+            request.CategoryId, request.BrandId, request.SeasonId, request.GenderId,
         ];
     }
 

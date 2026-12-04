@@ -411,16 +411,21 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
     }
 
     // The report covers the claims saved in the asked time; the claim lists above filter on the claim date.
-    public async Task<ProductClaimReportResponse> BuildClaimReportAsync(ProductClaimSearchFilter filter, SavedTimeRange savedRange, CancellationToken cancellationToken)
+    public async Task<ProductClaimReportResponse> BuildClaimReportAsync(ProductClaimSearchFilter filter, SavedTimeRange savedRange, ProductAttributeFilter attributes, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var rows = await databaseContext.Database.SqlQueryRaw<ClaimRow>(
             ClaimSelectSql + ClaimFilterSql + """
                  and (cast({5} as timestamp) is null or timezone(co.timezone, c.created_at) >= cast({5} as timestamp))
                  and (cast({6} as timestamp) is null or timezone(co.timezone, c.created_at) < cast({6} as timestamp))
+                 and (cast({7} as uuid) is null or pr.category_id = cast({7} as uuid))
+                 and (cast({8} as uuid) is null or pr.brand_id = cast({8} as uuid))
+                 and (cast({9} as uuid) is null or pr.season_id = cast({9} as uuid))
+                 and (cast({10} as uuid) is null or pr.gender_id = cast({10} as uuid))
                order by c.created_at, c.claim_no, c.id limit
                """ + " " + InventoryRules.MaximumFileRows,
-            [.. ClaimFilterParameters(filter with { FromDate = null, ToDate = null }), (object?)savedRange.From ?? DBNull.Value, (object?)savedRange.Before ?? DBNull.Value])
+            [.. ClaimFilterParameters(filter with { FromDate = null, ToDate = null }), (object?)savedRange.From ?? DBNull.Value, (object?)savedRange.Before ?? DBNull.Value,
+             (object?)attributes.CategoryId ?? DBNull.Value, (object?)attributes.BrandId ?? DBNull.Value, (object?)attributes.SeasonId ?? DBNull.Value, (object?)attributes.GenderId ?? DBNull.Value])
             .ToListAsync(cancellationToken);
         var claims = rows.Select(ToClaim).ToList();
         return new ProductClaimReportResponse(claims, claims.Sum(claim => claim.Quantity),
@@ -547,7 +552,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
 
     // A voided adjustment and its reversal cancel each other out, so both are left out: the report shows the adjustments that are in force.
     public async Task<StockAdjustmentReportResponse> BuildAdjustmentReportAsync(
-        StockAdjustmentSearchFilter filter, SavedTimeRange savedRange, CancellationToken cancellationToken)
+        StockAdjustmentSearchFilter filter, SavedTimeRange savedRange, ProductAttributeFilter attributes, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
@@ -571,6 +576,10 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
                and (cast({filter.StoreId} as uuid) is null or d.store_id = cast({filter.StoreId} as uuid))
                and (cast({savedRange.From} as timestamp) is null or timezone(co.timezone, d.created_at) >= cast({savedRange.From} as timestamp))
                and (cast({savedRange.Before} as timestamp) is null or timezone(co.timezone, d.created_at) < cast({savedRange.Before} as timestamp))
+               and (cast({attributes.CategoryId} as uuid) is null or pr.category_id = cast({attributes.CategoryId} as uuid))
+               and (cast({attributes.BrandId} as uuid) is null or pr.brand_id = cast({attributes.BrandId} as uuid))
+               and (cast({attributes.SeasonId} as uuid) is null or pr.season_id = cast({attributes.SeasonId} as uuid))
+               and (cast({attributes.GenderId} as uuid) is null or pr.gender_id = cast({attributes.GenderId} as uuid))
              order by d.created_at, d.doc_no, l.line_no
              limit {maximumRows}
             """).ToListAsync(cancellationToken);
@@ -582,7 +591,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
     }
 
     public async Task<StockTransferReportResponse> BuildTransferReportAsync(
-        StockTransferReportFilter filter, SavedTimeRange savedRange, CancellationToken cancellationToken)
+        StockTransferReportFilter filter, SavedTimeRange savedRange, ProductAttributeFilter attributes, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var scope = filter.ScopeCode;
@@ -609,6 +618,10 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
                and (cast({storeId} as uuid) is null or t.from_store_id = cast({storeId} as uuid) or t.to_store_id = cast({storeId} as uuid))
                and (cast({savedRange.From} as timestamp) is null or timezone(co.timezone, t.created_at) >= cast({savedRange.From} as timestamp))
                and (cast({savedRange.Before} as timestamp) is null or timezone(co.timezone, t.created_at) < cast({savedRange.Before} as timestamp))
+               and (cast({attributes.CategoryId} as uuid) is null or pr.category_id = cast({attributes.CategoryId} as uuid))
+               and (cast({attributes.BrandId} as uuid) is null or pr.brand_id = cast({attributes.BrandId} as uuid))
+               and (cast({attributes.SeasonId} as uuid) is null or pr.season_id = cast({attributes.SeasonId} as uuid))
+               and (cast({attributes.GenderId} as uuid) is null or pr.gender_id = cast({attributes.GenderId} as uuid))
              order by t.created_at, t.transfer_no, pr.name, va.size_code, l.id
              limit {maximumRows}
             """).ToListAsync(cancellationToken);

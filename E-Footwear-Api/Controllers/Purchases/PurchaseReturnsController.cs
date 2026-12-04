@@ -30,8 +30,9 @@ public sealed class PurchaseReturnsController(PurchaseReturnService purchaseRetu
     [HttpGet(ApiRoutes.PurchaseReturns.Report)]
     [RequirePermission(PermissionCodes.Reports.PurchaseReturnReport.View)]
     public async Task<ActionResult<PurchaseReturnReportResponse>> GetReport(
-        [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] Guid? storeId, [FromQuery] Guid? vendorId, CancellationToken cancellationToken) =>
-        Ok(await purchaseReturnService.GetReportAsync(new PurchaseReturnReportFilter(storeId, vendorId, fromDate, toDate), cancellationToken));
+        [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] Guid? storeId, [FromQuery] Guid? vendorId,
+        [FromQuery] Guid? categoryId, [FromQuery] Guid? brandId, [FromQuery] Guid? seasonId, [FromQuery] Guid? genderId, CancellationToken cancellationToken) =>
+        Ok(await purchaseReturnService.GetReportAsync(new PurchaseReturnReportFilter(storeId, vendorId, fromDate, toDate, categoryId, brandId, seasonId, genderId), cancellationToken));
 
     [HttpGet(ApiRoutes.PurchaseReturns.ItemByBarcode)]
     [RequirePermission(PermissionCodes.Invoice.PurchaseReturn.Add)]

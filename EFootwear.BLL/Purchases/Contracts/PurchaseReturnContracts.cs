@@ -38,7 +38,8 @@ public sealed record PurchaseReturnResponse(
     long TotalAmount,
     IReadOnlyList<PurchaseReturnLineResponse> Lines);
 
-public sealed record PurchaseReturnReportFilter(Guid? StoreId, Guid? VendorId, DateOnly FromDate, DateOnly ToDate);
+public sealed record PurchaseReturnReportFilter(Guid? StoreId, Guid? VendorId, DateOnly FromDate, DateOnly ToDate,
+    Guid? CategoryId = null, Guid? BrandId = null, Guid? SeasonId = null, Guid? GenderId = null);
 
 /// <summary>One returned size on one return document: what went back to which vendor, from which store, on which day, and what it was worth.</summary>
 public sealed record PurchaseReturnReportRowResponse(

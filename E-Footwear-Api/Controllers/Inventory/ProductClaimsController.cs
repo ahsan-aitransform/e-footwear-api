@@ -66,6 +66,6 @@ public sealed class ProductClaimsController(
     [HttpGet(ApiRoutes.Inventory.ProductClaimReport)]
     [RequirePermission(PermissionCodes.Reports.ClaimReport.View)]
     public async Task<ActionResult<ProductClaimReportResponse>> GetReport(
-        [FromQuery] ProductClaimSearchFilter filter, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime, CancellationToken cancellationToken) =>
-        Ok(await inventoryReportService.GetClaimReportAsync(filter, fromTime, toTime, cancellationToken));
+        [FromQuery] ProductClaimSearchFilter filter, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime, [FromQuery] ProductAttributeFilter attributes, CancellationToken cancellationToken) =>
+        Ok(await inventoryReportService.GetClaimReportAsync(filter, fromTime, toTime, attributes, cancellationToken));
 }

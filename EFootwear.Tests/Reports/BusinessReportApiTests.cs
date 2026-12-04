@@ -111,6 +111,8 @@ public class BusinessReportApiTests(ApiTestEnvironment environment)
         Assert.Equal(500, kidsBills.GetProperty("rows").EnumerateArray().Single().GetProperty("netSalesAmount").GetInt64());
         var nobody = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.SalesInvoices}?{WholeRange}&vendorId={Guid.NewGuid()}");
         Assert.Empty(nobody.GetProperty("rows").EnumerateArray());
+        var otherBrand = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.SalesInvoices}?{WholeRange}&brandId={Guid.NewGuid()}");
+        Assert.Empty(otherBrand.GetProperty("rows").EnumerateArray());
 
         var options = await GetAsync(scenario.OwnerClient, ApiRoutes.BusinessReports.SalesFilterOptions);
         Assert.NotEmpty(options.GetProperty("categories").EnumerateArray());
@@ -186,6 +188,8 @@ public class BusinessReportApiTests(ApiTestEnvironment environment)
         // sales outside the time chosen do not count, but the last sold day still shows
         var pastOnly = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.DeadStock}?fromDate=2020-01-01&toDate=2020-01-31");
         Assert.Equal(3, pastOnly.GetProperty("rows").GetArrayLength());
+        var otherGender = await GetAsync(scenario.OwnerClient, $"{ApiRoutes.BusinessReports.DeadStock}?{WholeRange}&genderId={Guid.NewGuid()}");
+        Assert.Empty(otherGender.GetProperty("rows").EnumerateArray());
 
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.DeadStock}?{WholeRange}&minimumQuantitySold=0")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await scenario.OwnerClient.GetAsync($"{ReportsUrl}/{ApiRoutes.BusinessReports.DeadStock}?fromDate=2026-12-01&toDate=2026-11-01")).StatusCode);

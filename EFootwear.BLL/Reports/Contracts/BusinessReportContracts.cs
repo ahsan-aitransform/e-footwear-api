@@ -16,7 +16,7 @@ public sealed record SalesSummaryResponse(string GroupByCode, Guid? StoreId, IRe
 
 /// <summary>What the Sales Report is narrowed by; every part is optional. A salesman is the one named on the line, or else on the bill.</summary>
 public sealed record SalesReportFilter(
-    Guid? StoreId, string? Product, Guid? VendorId, Guid? CategoryId, Guid? GenderId, Guid? SeasonId, Guid? SalesmanStaffId);
+    Guid? StoreId, string? Product, Guid? VendorId, Guid? CategoryId, Guid? GenderId, Guid? SeasonId, Guid? SalesmanStaffId, Guid? BrandId = null);
 
 /// <summary>One group (a product, vendor, category, gender, season or salesman) in one store. Net sales are what was sold less what came back; cost follows the same signs.</summary>
 public sealed record SalesByGroupRowResponse(

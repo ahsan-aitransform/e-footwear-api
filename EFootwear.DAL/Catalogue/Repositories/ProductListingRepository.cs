@@ -239,6 +239,8 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         var where = new StringBuilder($"p.company_id = {company} and not p.is_deleted");
         if (filter.BrandId is { } brandId) where.Append($" and p.brand_id = {parameters.Add(brandId)}");
         if (filter.SeasonId is { } seasonId) where.Append($" and p.season_id = {parameters.Add(seasonId)}");
+        if (filter.CategoryId is { } categoryId) where.Append($" and p.category_id = {parameters.Add(categoryId)}");
+        if (filter.GenderId is { } genderId) where.Append($" and p.gender_id = {parameters.Add(genderId)}");
         if (filter.ColorId is { } colorId)
             where.Append($" and exists (select 1 from catalog.variants cv where cv.company_id = p.company_id and cv.product_id = p.id and not cv.is_deleted and cv.color_id = {parameters.Add(colorId)})");
         if (filter.PriceBandId is { } priceBandId) where.Append(" and " + PriceBandSql.IsInAny(parameters.Add(new[] { priceBandId })));

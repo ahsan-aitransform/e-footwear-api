@@ -37,6 +37,18 @@ internal static class CommissionEntrySql
          and timezone(co.timezone, e.created_at) >= cast({9} as timestamp) and timezone(co.timezone, e.created_at) < cast({10} as timestamp)
         """;
 
+    /// <summary>Added by the reports after <see cref="SavedInRange"/>: the product sold on the entry's invoice line. Parameters: 11 category, 12 brand, 13 season, 14 gender.</summary>
+    public const string OfProducts = """
+         and ((cast({11} as uuid) is null and cast({12} as uuid) is null and cast({13} as uuid) is null and cast({14} as uuid) is null)
+              or exists (select 1 from sales.invoice_lines il
+                           join catalog.products pr on pr.company_id = il.company_id and pr.id = il.product_id
+                          where il.company_id = e.company_id and il.id = e.invoice_line_id and il.sale_date = e.line_sale_date
+                            and (cast({11} as uuid) is null or pr.category_id = cast({11} as uuid))
+                            and (cast({12} as uuid) is null or pr.brand_id = cast({12} as uuid))
+                            and (cast({13} as uuid) is null or pr.season_id = cast({13} as uuid))
+                            and (cast({14} as uuid) is null or pr.gender_id = cast({14} as uuid))))
+        """;
+
     public const string Columns = """
         e.id as "Id", e.store_id as "StoreId", s.name as "StoreName", e.staff_id as "StaffId", p.code as "StaffCode", p.name as "StaffName",
         e.plan_id as "PlanId", pl.name as "PlanName", e.sale_date as "SaleDate", e.invoice_id as "InvoiceId", i.invoice_no as "InvoiceNumber",

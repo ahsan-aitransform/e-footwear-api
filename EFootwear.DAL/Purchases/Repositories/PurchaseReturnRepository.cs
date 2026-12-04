@@ -93,6 +93,10 @@ public sealed class PurchaseReturnRepository(DatabaseSession databaseSession, IC
                and i.bill_date >= {fromDate} and i.bill_date <= {toDate}
                and (cast({storeId} as uuid) is null or i.store_id = cast({storeId} as uuid))
                and (cast({vendorId} as uuid) is null or i.vendor_id = cast({vendorId} as uuid))
+               and (cast({filter.CategoryId} as uuid) is null or p.category_id = cast({filter.CategoryId} as uuid))
+               and (cast({filter.BrandId} as uuid) is null or p.brand_id = cast({filter.BrandId} as uuid))
+               and (cast({filter.SeasonId} as uuid) is null or p.season_id = cast({filter.SeasonId} as uuid))
+               and (cast({filter.GenderId} as uuid) is null or p.gender_id = cast({filter.GenderId} as uuid))
              order by i.bill_date desc, i.invoice_no desc, l.line_no
              limit {fetchLimit}
             """).ToListAsync(cancellationToken);

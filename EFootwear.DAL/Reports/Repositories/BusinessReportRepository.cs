@@ -39,6 +39,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
                and (cast({7} as uuid) is null or il.gender_id = cast({7} as uuid))
                and (cast({8} as uuid) is null or il.season_id = cast({8} as uuid))
                and (cast({9} as uuid) is null or coalesce(il.salesman_staff_id, i.salesman_staff_id) = cast({9} as uuid))
+               and (cast({10} as uuid) is null or p.brand_id = cast({10} as uuid))
         )
 
         """;
@@ -51,7 +52,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         object?[] values =
         [
             currentUser.CompanyId, savedRange.From, savedRange.Before, filter.StoreId, product, filter.VendorId, filter.CategoryId, filter.GenderId,
-            filter.SeasonId, filter.SalesmanStaffId, .. more,
+            filter.SeasonId, filter.SalesmanStaffId, filter.BrandId, .. more,
         ];
         return values.Select(value => value ?? DBNull.Value).ToArray();
     }
@@ -106,7 +107,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
               __JOIN__
              group by 1, 2, 3, l.store_id, s.name
              order by sum(l.net_amount) desc, 2, s.name
-             limit {10}
+             limit {11}
             """), SalesParameters(savedRange, filter, rowLimit + 1)).ToListAsync(cancellationToken);
 
         var topRows = await databaseContext.Database.SqlQueryRaw<TopGroupRow>(Fill("""
@@ -116,7 +117,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
               __JOIN__
              group by 1, 2
              order by sum(l.net_amount) desc, 2
-             limit {10}
+             limit {11}
             """), SalesParameters(savedRange, filter, TopGroupCount)).ToListAsync(cancellationToken);
 
         return new SalesByGroupResponse(
@@ -142,7 +143,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
               left join contacts.staff m on m.company_id = {0} and m.id = l.bill_salesman_id
              group by l.invoice_id, l.invoice_no, l.doc_type, l.occurred_at, l.store_id, s.name, m.name
              order by l.occurred_at desc, l.invoice_id
-             limit {10}
+             limit {11}
             """, SalesParameters(savedRange, filter, rowLimit + 1)).ToListAsync(cancellationToken);
 
         return new SalesInvoiceReportResponse(rows.Count > rowLimit, rows.Take(rowLimit).Select(row => new SalesInvoiceReportRowResponse(
@@ -334,7 +335,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         public bool WasScanned { get; set; }
     }
 
-    public async Task<DeadStockResponse> GetDeadStockAsync(SavedTimeRange savedRange, Guid? storeId, decimal minimumQuantitySold, int rowLimit, CancellationToken cancellationToken)
+    public async Task<DeadStockResponse> GetDeadStockAsync(SavedTimeRange savedRange, Guid? storeId, decimal minimumQuantitySold, ProductAttributeFilter attributes, int rowLimit, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
@@ -372,6 +373,10 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
               join core.stores s on s.company_id = {companyId} and s.id = st.store_id
               left join sold so on so.product_id = st.product_id and so.store_id = st.store_id
              where coalesce(so.pieces_sold, 0) < {minimumQuantitySold}
+               and (cast({attributes.CategoryId} as uuid) is null or p.category_id = cast({attributes.CategoryId} as uuid))
+               and (cast({attributes.BrandId} as uuid) is null or p.brand_id = cast({attributes.BrandId} as uuid))
+               and (cast({attributes.SeasonId} as uuid) is null or p.season_id = cast({attributes.SeasonId} as uuid))
+               and (cast({attributes.GenderId} as uuid) is null or p.gender_id = cast({attributes.GenderId} as uuid))
              order by so.last_sold_at nulls first, st.cost_value desc, p.name, s.name
              limit {fetchLimit}
             """).ToListAsync(cancellationToken);

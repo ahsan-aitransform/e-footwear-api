@@ -1,3 +1,4 @@
+using EFootwear.BLL.Common;
 using E_Footwear_Api.Authorization;
 using E_Footwear_Api.Routing;
 using EFootwear.BLL.Reports.Contracts;
@@ -19,27 +20,27 @@ public sealed class BusinessReportsController(BusinessReportService businessRepo
     public async Task<ActionResult<SalesSummaryResponse>> GetSalesSummary(
         [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
         [FromQuery] Guid? storeId, [FromQuery] string? product, [FromQuery] Guid? vendorId, [FromQuery] Guid? categoryId, [FromQuery] Guid? genderId,
-        [FromQuery] Guid? seasonId, [FromQuery] Guid? salesmanId, [FromQuery] string? groupBy, CancellationToken cancellationToken) =>
+        [FromQuery] Guid? seasonId, [FromQuery] Guid? salesmanId, [FromQuery] Guid? brandId, [FromQuery] string? groupBy, CancellationToken cancellationToken) =>
         Ok(await businessReportService.GetSalesSummaryAsync(fromDate, toDate, fromTime, toTime,
-            new SalesReportFilter(storeId, product, vendorId, categoryId, genderId, seasonId, salesmanId), groupBy, cancellationToken));
+            new SalesReportFilter(storeId, product, vendorId, categoryId, genderId, seasonId, salesmanId, brandId), groupBy, cancellationToken));
 
     [HttpGet(ApiRoutes.BusinessReports.SalesByGroup)]
     [RequirePermission(PermissionCodes.Reports.SaleReport.View)]
     public async Task<ActionResult<SalesByGroupResponse>> GetSalesByGroup(
         [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
         [FromQuery] Guid? storeId, [FromQuery] string? product, [FromQuery] Guid? vendorId, [FromQuery] Guid? categoryId, [FromQuery] Guid? genderId,
-        [FromQuery] Guid? seasonId, [FromQuery] Guid? salesmanId, [FromQuery] string? dimension, CancellationToken cancellationToken) =>
+        [FromQuery] Guid? seasonId, [FromQuery] Guid? salesmanId, [FromQuery] Guid? brandId, [FromQuery] string? dimension, CancellationToken cancellationToken) =>
         Ok(await businessReportService.GetSalesByGroupAsync(fromDate, toDate, fromTime, toTime,
-            new SalesReportFilter(storeId, product, vendorId, categoryId, genderId, seasonId, salesmanId), dimension, cancellationToken));
+            new SalesReportFilter(storeId, product, vendorId, categoryId, genderId, seasonId, salesmanId, brandId), dimension, cancellationToken));
 
     [HttpGet(ApiRoutes.BusinessReports.SalesInvoices)]
     [RequirePermission(PermissionCodes.Reports.SaleReport.View)]
     public async Task<ActionResult<SalesInvoiceReportResponse>> GetSalesInvoices(
         [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
         [FromQuery] Guid? storeId, [FromQuery] string? product, [FromQuery] Guid? vendorId, [FromQuery] Guid? categoryId, [FromQuery] Guid? genderId,
-        [FromQuery] Guid? seasonId, [FromQuery] Guid? salesmanId, CancellationToken cancellationToken) =>
+        [FromQuery] Guid? seasonId, [FromQuery] Guid? salesmanId, [FromQuery] Guid? brandId, CancellationToken cancellationToken) =>
         Ok(await businessReportService.GetSalesInvoicesAsync(fromDate, toDate, fromTime, toTime,
-            new SalesReportFilter(storeId, product, vendorId, categoryId, genderId, seasonId, salesmanId), cancellationToken));
+            new SalesReportFilter(storeId, product, vendorId, categoryId, genderId, seasonId, salesmanId, brandId), cancellationToken));
 
     [HttpGet(ApiRoutes.BusinessReports.SalesFilterOptions)]
     [RequirePermission(PermissionCodes.Reports.SaleReport.View)]
@@ -71,8 +72,8 @@ public sealed class BusinessReportsController(BusinessReportService businessRepo
     [RequirePermission(PermissionCodes.Reports.DeadStockReport.View)]
     public async Task<ActionResult<DeadStockResponse>> GetDeadStock(
         [FromQuery] DateOnly fromDate, [FromQuery] DateOnly toDate, [FromQuery] TimeOnly? fromTime, [FromQuery] TimeOnly? toTime,
-        [FromQuery] Guid? storeId, [FromQuery] decimal? minimumQuantitySold, CancellationToken cancellationToken) =>
-        Ok(await businessReportService.GetDeadStockAsync(fromDate, toDate, fromTime, toTime, storeId, minimumQuantitySold, cancellationToken));
+        [FromQuery] Guid? storeId, [FromQuery] decimal? minimumQuantitySold, [FromQuery] ProductAttributeFilter attributes, CancellationToken cancellationToken) =>
+        Ok(await businessReportService.GetDeadStockAsync(fromDate, toDate, fromTime, toTime, storeId, minimumQuantitySold, attributes, cancellationToken));
 
     [HttpGet(ApiRoutes.BusinessReports.StockAudit)]
     [RequirePermission(PermissionCodes.Reports.StockAuditReport.View)]
