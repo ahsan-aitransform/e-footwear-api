@@ -21,7 +21,6 @@ public static class CommissionTestHelpers
     public static string EndRuleUrl(Guid planId, Guid ruleId) => $"{PlanRulesUrl(planId)}/{ruleId}/end";
     public static string EntriesUrl => $"{CommissionsUrl}/{ApiRoutes.Commissions.Entries}";
     public static string EntryTotalsUrl => $"{CommissionsUrl}/{ApiRoutes.Commissions.EntryTotals}";
-    public static string ApproveUrl => $"{CommissionsUrl}/{ApiRoutes.Commissions.ApproveEntries}";
 
     public static string SummaryReportUrl(Guid? storeId, string from = "2026-11-01", string to = "2026-11-30", Guid? staffId = null) =>
         $"{CommissionsUrl}/{ApiRoutes.Commissions.CommissionReportSummary}?fromDate={from}&toDate={to}" + Filters(storeId, staffId);
@@ -88,13 +87,6 @@ public static class CommissionTestHelpers
 
     public static async Task<JsonElement> GetTotalsAsync(HttpClient client, string query = "") =>
         await OwnerCompanyScenario.ReadJsonAsync(await client.GetAsync(EntryTotalsUrl + (query == "" ? "" : "?" + query)));
-
-    public static async Task<JsonElement> ApproveAsync(HttpClient client, Guid storeId, string from = "2026-11-01", string to = "2026-11-30")
-    {
-        var response = await client.PostAsJsonAsync(ApproveUrl, new { storeId, fromDate = from, toDate = to });
-        await TestScenarioBuilder.EnsureSuccessAsync(response);
-        return await OwnerCompanyScenario.ReadJsonAsync(response);
-    }
 
     public static async Task<long> EntryCountInDatabaseAsync(ApiTestEnvironment environment, Guid companyId) =>
         await environment.Database.QueryScalarAsOwnerAsync<long>("select count(*) from hr.commission_entries where company_id = $1", companyId);

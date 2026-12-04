@@ -9,8 +9,8 @@ using Microsoft.EntityFrameworkCore;
 namespace EFootwear.DAL.Commissions.Repositories;
 
 /// <summary>
-/// The commission entries: listing, totals and approval. Approval calls hr.approve_commissions, which checks the COMMISSION_APPROVE permission again inside
-/// the database. Entries are never inserted, changed or deleted from here. The tables are isolated by company and store; the queries also name the caller's stores.
+/// The commission entries: listing and totals. Entries are never inserted, changed or deleted from here. The tables are isolated by company and store; the
+/// queries also name the caller's stores.
 /// </summary>
 public sealed class CommissionEntryRepository(DatabaseSession databaseSession, ICurrentUser currentUser) : ICommissionEntryRepository
 {
@@ -51,42 +51,11 @@ public sealed class CommissionEntryRepository(DatabaseSession databaseSession, I
                    count(distinct (e.invoice_id, e.staff_id, e.entry_type, e.status, e.sale_date, l.period_month)) as "EntryCount"
             {{CommissionEntrySql.FromAndWhere}}
             """, BuildFilterParameters(filter, null)).SingleAsync(cancellationToken);
-        return new CommissionEntryTotalsResponse(totals.PendingAmount, totals.ApprovedAmount, totals.PaidAmount, totals.TotalAmount, totals.EntryCount);
-    }
-
-    public async Task<int> ApproveAsync(Guid storeId, DateOnly fromDate, DateOnly toDate, Guid userId, CancellationToken cancellationToken)
-    {
-        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
-        var companyId = currentUser.CompanyId;
-        return await databaseContext.Database.SqlQuery<int>($"""
-            select hr.approve_commissions({companyId}, {storeId}, {fromDate}, {toDate}, {userId}) as "Value"
-            """).SingleAsync(cancellationToken);
-    }
-
-    // The same permission check and manager rule as hr.approve_commissions; a manager plan's minimum is measured on the store's sales of the sale's month.
-    public async Task<int> ApproveInvoiceAsync(Guid entryId, Guid userId, CancellationToken cancellationToken)
-    {
-        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
-        var companyId = currentUser.CompanyId;
-        var hasAllStores = currentUser.HasAccessToAllStores;
-        var storeIds = currentUser.AssignedStoreIds.ToArray();
-        await databaseContext.Database.ExecuteSqlAsync(
-            $"select sec.require_permission({companyId}, {userId}, 'COMMISSION_APPROVE')", cancellationToken);
-        return await databaseContext.Database.ExecuteSqlAsync($"""
-            update hr.commission_entries e
-               set status = 'APPROVED', approved_by = {userId}, approved_at = now()
-              from hr.commission_entries chosen, hr.commission_plans p
-             where chosen.company_id = {companyId} and chosen.id = {entryId}
-               and ({hasAllStores} or chosen.store_id = any({storeIds}))
-               and e.company_id = chosen.company_id and e.store_id = chosen.store_id
-               and e.invoice_id = chosen.invoice_id and e.staff_id = chosen.staff_id and e.status = 'PENDING'
-               and p.company_id = e.company_id and p.id = e.plan_id
-               and (p.applies_to = 'SALESMAN' or p.min_store_sales <= (
-                       select coalesce(sum(l.net_amount), 0) from sales.invoice_lines l
-                        where l.company_id = e.company_id and l.store_id = e.store_id
-                          and l.sale_date >= cast(date_trunc('month', e.sale_date) as date)
-                          and l.sale_date < cast(date_trunc('month', e.sale_date) + interval '1 month' as date)))
-            """, cancellationToken);
+        var saleAmount = await databaseContext.Database.SqlQueryRaw<long>($$"""
+            select cast(coalesce(sum(line.base_amount), 0) as bigint) as "Value"
+              from (select max(e.base_amount) as base_amount {{CommissionEntrySql.FromAndWhere}} group by e.invoice_line_id, e.entry_type) line
+            """, BuildFilterParameters(filter, null)).SingleAsync(cancellationToken);
+        return new CommissionEntryTotalsResponse(totals.PendingAmount, totals.ApprovedAmount, totals.PaidAmount, totals.TotalAmount, totals.EntryCount, saleAmount);
     }
 
     private object?[] BuildFilterParameters(CommissionEntrySearchRequest filter, string? searchPattern) =>

@@ -43,14 +43,14 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         {
             Assert.Equal(salesmanId, entry.GetProperty("staffId").GetGuid());
             Assert.Equal("EARN", entry.GetProperty("entryTypeCode").GetString());
-            Assert.Equal("PENDING", entry.GetProperty("statusCode").GetString());
+            Assert.Equal("APPROVED", entry.GetProperty("statusCode").GetString());
             Assert.Equal(3m, entry.GetProperty("rate").GetDecimal());
             Assert.False(string.IsNullOrEmpty(entry.GetProperty("staffDesignation").GetString()));
         });
         var totals = await GetTotalsAsync(scenario.OwnerClient);
         Assert.Equal(90, totals.GetProperty("totalAmount").GetInt64());      // 3 percent of 3 000
-        Assert.Equal(90, totals.GetProperty("pendingAmount").GetInt64());
-        Assert.Equal(0, totals.GetProperty("approvedAmount").GetInt64());
+        Assert.Equal(90, totals.GetProperty("approvedAmount").GetInt64());
+        Assert.Equal(0, totals.GetProperty("pendingAmount").GetInt64());
     }
 
     [Fact]
@@ -65,27 +65,6 @@ public class CommissionApiTests(ApiTestEnvironment environment)
 
         Assert.Equal(1, await EntryCountInDatabaseAsync(environment, scenario.CompanyId));
         Assert.Equal(50, (await GetTotalsAsync(scenario.OwnerClient)).GetProperty("totalAmount").GetInt64());
-    }
-
-    [Fact]
-    public async Task Approving_one_entry_leaves_the_commission_of_other_invoices_waiting()
-    {
-        var (scenario, item, salesmanId) = await NewShopWithSalesmanAsync(environment);
-        await CreateSalesmanPlanAsync(scenario.OwnerClient, salesmanId, 3m);
-        await PostSaleBySalesmanAsync(environment, scenario, item, 2, salesmanId);
-        await PostSaleBySalesmanAsync(environment, scenario, item, 1, salesmanId);
-        var entries = await ListEntriesAsync(scenario.OwnerClient);
-        var first = entries.GetProperty("items").EnumerateArray().Single(entry => entry.GetProperty("commissionAmount").GetInt64() == 60);
-
-        var url = $"/api/v1/commissions/entries/{first.GetProperty("id").GetGuid()}/approve";
-        var approved = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PostAsync(url, null));
-        var again = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.PostAsync(url, null));
-
-        Assert.Equal(1, approved.GetProperty("approvedEntryCount").GetInt32());
-        Assert.Equal(0, again.GetProperty("approvedEntryCount").GetInt32());
-        var totals = await GetTotalsAsync(scenario.OwnerClient);
-        Assert.Equal(60, totals.GetProperty("approvedAmount").GetInt64());
-        Assert.Equal(30, totals.GetProperty("pendingAmount").GetInt64());
     }
 
     [Fact]
@@ -152,30 +131,25 @@ public class CommissionApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task Approving_turns_pending_commission_into_approved_commission_and_is_safe_to_repeat()
+    public async Task Commission_is_ready_for_salary_as_soon_as_the_sale_is_posted()
     {
         var (scenario, item, salesmanId) = await NewShopWithSalesmanAsync(environment);
         await CreateSalesmanPlanAsync(scenario.OwnerClient, salesmanId, 3m);
+        await CreatePlanAsync(scenario.OwnerClient, PlanBody("Everybody else", rate: 1m));
         await PostSaleBySalesmanAsync(environment, scenario, item, 2, salesmanId);
-
-        var first = await ApproveAsync(scenario.OwnerClient, scenario.FirstStoreId);
-        Assert.Equal(1, first.GetProperty("approvedEntryCount").GetInt32());
-        var second = await ApproveAsync(scenario.OwnerClient, scenario.FirstStoreId);
-        Assert.Equal(0, second.GetProperty("approvedEntryCount").GetInt32());
 
         var totals = await GetTotalsAsync(scenario.OwnerClient);
         Assert.Equal(0, totals.GetProperty("pendingAmount").GetInt64());
         Assert.Equal(60, totals.GetProperty("approvedAmount").GetInt64());
-        Assert.Equal(0, totals.GetProperty("paidAmount").GetInt64());
+        Assert.Equal(2_000, totals.GetProperty("saleAmount").GetInt64());
     }
 
     [Fact]
-    public async Task Approved_commission_goes_onto_the_salary_sheet_and_becomes_paid_when_the_salary_is_paid()
+    public async Task Commission_goes_onto_the_salary_sheet_and_becomes_paid_when_the_salary_is_paid()
     {
         var (scenario, item, salesmanId) = await NewShopWithSalesmanAsync(environment);
         await CreateSalesmanPlanAsync(scenario.OwnerClient, salesmanId, 3m);
         await PostSaleBySalesmanAsync(environment, scenario, item, 2, salesmanId);
-        await ApproveAsync(scenario.OwnerClient, scenario.FirstStoreId);
 
         // The sale was made in 2026-11, so that month's sheet takes the commission.
         var draft = await PayrollTestHelpers.PrepareSheetAsync(scenario.OwnerClient, scenario.FirstStoreId, "2026-11-01");
@@ -345,7 +319,7 @@ public class CommissionApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task Commission_screens_need_their_own_permissions_and_approving_needs_the_restricted_code_too()
+    public async Task Commission_screens_need_their_own_permissions_and_nothing_can_be_approved_by_hand()
     {
         var (scenario, item, salesmanId) = await NewShopWithSalesmanAsync(environment);
         await CreateSalesmanPlanAsync(scenario.OwnerClient, salesmanId, 3m);
@@ -354,11 +328,6 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         var nobody = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [scenario.FirstStoreId]);
         var viewer = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [scenario.FirstStoreId],
             PermissionCodes.Commissions.CommissionPlans.View, PermissionCodes.Commissions.CommissionEntries.View);
-        var screenOnly = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [scenario.FirstStoreId],
-            PermissionCodes.Commissions.CommissionEntries.View, PermissionCodes.Commissions.CommissionEntries.Approve);
-        var restrictedOnly = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [scenario.FirstStoreId],
-            PermissionCodes.RestrictedOperations.ExpensesAndPayroll.CommissionApprove);
-
         Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(PlansUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(EntriesUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await nobody.GetAsync(SummaryReportUrl(scenario.FirstStoreId))).StatusCode);
@@ -366,20 +335,13 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync(PlansUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await viewer.GetAsync(EntriesUrl)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(PlansUrl, PlanBody("No right", [salesmanId]))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsJsonAsync(ApproveUrl, new { storeId = scenario.FirstStoreId, fromDate = "2026-11-01", toDate = "2026-11-30" })).StatusCode);
 
-        var body = new { storeId = scenario.FirstStoreId, fromDate = "2026-11-01", toDate = "2026-11-30" };
-        Assert.Equal(HttpStatusCode.Forbidden, (await screenOnly.PostAsJsonAsync(ApproveUrl, body)).StatusCode);        // without COMMISSION_APPROVE
-        Assert.Equal(HttpStatusCode.Forbidden, (await restrictedOnly.PostAsJsonAsync(ApproveUrl, body)).StatusCode);    // without the screen's Approve
-        Assert.Equal(1, (await ListEntriesAsync(scenario.OwnerClient, "statusCode=PENDING")).GetProperty("totalCount").GetInt64());
-
-        var approver = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [scenario.FirstStoreId], AllCommissionPermissions);
-        Assert.Equal(HttpStatusCode.OK, (await approver.PostAsJsonAsync(ApproveUrl, body)).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await approver.GetAsync(SummaryReportUrl(scenario.FirstStoreId))).StatusCode);
+        var reader = await scenario.SignInUserWithPermissionsAsync(RoleCodes.StoreManager, [scenario.FirstStoreId], AllCommissionPermissions);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(SummaryReportUrl(scenario.FirstStoreId))).StatusCode);
     }
 
     [Fact]
-    public async Task A_person_of_one_store_cannot_see_or_approve_the_commission_of_another_store_and_cannot_change_a_plan_of_every_store()
+    public async Task A_person_of_one_store_cannot_see_the_commission_of_another_store_and_cannot_change_a_plan_of_every_store()
     {
         var (scenario, item, salesmanId) = await NewShopWithSalesmanAsync(environment);
         var secondStoreId = await scenario.CreateStoreAsync("SECOND");
@@ -391,8 +353,6 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         Assert.Equal(0, seen.GetProperty("totalCount").GetInt64());
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync($"{EntriesUrl}?storeId={scenario.FirstStoreId}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(SummaryReportUrl(scenario.FirstStoreId))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden,
-            (await manager.PostAsJsonAsync(ApproveUrl, new { storeId = scenario.FirstStoreId, fromDate = "2026-11-01", toDate = "2026-11-30" })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync(PlansUrl, PlanBody("For everybody", rate: 2m))).StatusCode);   // a plan of every store
         Assert.Equal(HttpStatusCode.Created, (await manager.PostAsJsonAsync(PlansUrl, PlanBody("For my store", rate: 2m, storeId: secondStoreId))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.PostAsJsonAsync(PlansUrl, PlanBody("For the other store", rate: 2m, storeId: scenario.FirstStoreId))).StatusCode);

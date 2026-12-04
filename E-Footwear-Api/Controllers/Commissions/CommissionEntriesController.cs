@@ -10,8 +10,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace E_Footwear_Api.Controllers.Commissions;
 
 /// <summary>
-/// The commission entries and their approval (Part 16.2). Approving needs the Approve action of the Commission Entries screen and the legacy code
-/// COMMISSION_APPROVE, because the database function checks that code again. Entries cannot be created or edited here: the database makes them when a sale is posted.
+/// The commission entries (Part 16.2), read only. The database makes them when a sale is posted; they need no approval and go onto the salary sheet.
 /// </summary>
 [ApiController]
 [Authorize(Policy = AuthorizationPolicies.CompanyUserOnly)]
@@ -28,16 +27,4 @@ public sealed class CommissionEntriesController(CommissionEntryService commissio
     [RequirePermission(PermissionCodes.Commissions.CommissionEntries.View)]
     public async Task<ActionResult<CommissionEntryTotalsResponse>> GetTotals([FromQuery] CommissionEntrySearchRequest filter, CancellationToken cancellationToken) =>
         Ok(await commissionEntryService.GetTotalsAsync(filter, cancellationToken));
-
-    [HttpPost(ApiRoutes.Commissions.ApproveEntries)]
-    [RequirePermission(PermissionCodes.Commissions.CommissionEntries.Approve)]
-    [RequirePermission(PermissionCodes.RestrictedOperations.ExpensesAndPayroll.CommissionApprove)]
-    public async Task<ActionResult<ApproveCommissionsResponse>> Approve(ApproveCommissionsRequest request, CancellationToken cancellationToken) =>
-        Ok(await commissionEntryService.ApproveAsync(request, cancellationToken));
-
-    [HttpPost(ApiRoutes.Commissions.ApproveEntry)]
-    [RequirePermission(PermissionCodes.Commissions.CommissionEntries.Approve)]
-    [RequirePermission(PermissionCodes.RestrictedOperations.ExpensesAndPayroll.CommissionApprove)]
-    public async Task<ActionResult<ApproveCommissionsResponse>> ApproveOne(Guid entryId, CancellationToken cancellationToken) =>
-        Ok(await commissionEntryService.ApproveOneAsync(entryId, cancellationToken));
 }

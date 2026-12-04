@@ -407,8 +407,6 @@ public static class ApiRoutes
         public const string EndPlanRule = "plans/{planId:guid}/rules/{ruleId:guid}/end";
         public const string Entries = "entries";
         public const string EntryTotals = "entries/totals";
-        public const string ApproveEntries = "entries/approve";
-        public const string ApproveEntry = "entries/{entryId:guid}/approve";
         public const string CommissionReportSummary = "reports/commission/summary";
         public const string CommissionReportDetail = "reports/commission/detail";
     }
