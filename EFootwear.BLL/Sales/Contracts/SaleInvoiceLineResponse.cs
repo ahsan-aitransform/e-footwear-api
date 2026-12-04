@@ -26,4 +26,5 @@ public sealed record SaleInvoiceLineResponse(
     Guid? OriginalLineId,
     long? OriginalInvoiceNumber,
     string? ReturnReason,
-    string? ItemConditionCode);
+    string? ItemConditionCode,
+    string? PromotionName = null);

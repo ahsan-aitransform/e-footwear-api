@@ -67,7 +67,8 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
                    case when il.list_price > 0 then round((il.list_price - il.unit_price) * 100.0 / il.list_price, 2) else 0 end as "DiscountPercent",
                    cast(il.discount_amount as bigint) as "DiscountAmount", cast(il.net_amount as bigint) as "NetAmount",
                    il.discount_source as "DiscountSourceCode", il.original_line_id as "OriginalLineId", original.invoice_no as "OriginalInvoiceNumber",
-                   e.return_reason as "ReturnReason", e.item_condition as "ItemConditionCode"
+                   e.return_reason as "ReturnReason", e.item_condition as "ItemConditionCode",
+                   promotion.name as "PromotionName"
               from sales.invoice_lines il
               join catalog.variants v on v.company_id = il.company_id and v.id = il.variant_id
               join catalog.products p on p.company_id = il.company_id and p.id = il.product_id
@@ -75,6 +76,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
               left join sales.invoice_line_extras e on e.company_id = il.company_id and e.line_id = il.id and e.line_sale_date = il.sale_date
               left join sales.invoice_lines ol on ol.company_id = il.company_id and ol.id = il.original_line_id and ol.sale_date = il.original_line_sale_date
               left join sales.invoices original on original.company_id = ol.company_id and original.id = ol.invoice_id
+              left join promo.rules promotion on promotion.company_id = il.company_id and promotion.id = il.rule_id and il.discount_source = 'RULE'
              where il.company_id = {companyId} and il.invoice_id = {invoiceId} and il.sale_date = {header.SaleDate}
              order by il.line_no
             """).ToListAsync(cancellationToken);
@@ -91,7 +93,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         var lines = lineRows.Select(row => new SaleInvoiceLineResponse(
             row.LineId, row.LineNumber, row.VariantId, row.ProductId, row.ProductCode, row.ProductName, row.ProductNameUrdu, row.UnitName, row.SizeCode,
             row.Barcode, row.Quantity, row.ListPrice, row.UnitPrice, row.DiscountPerUnit, row.DiscountPercent, row.DiscountAmount, row.NetAmount,
-            row.DiscountSourceCode, row.OriginalLineId, row.OriginalInvoiceNumber, row.ReturnReason, row.ItemConditionCode)).ToList();
+            row.DiscountSourceCode, row.OriginalLineId, row.OriginalInvoiceNumber, row.ReturnReason, row.ItemConditionCode, row.PromotionName)).ToList();
         var payments = paymentRows.Select(row => new SaleInvoicePaymentResponse(
             row.Id, row.PaymentMethodCode, row.PaymentAccountId, row.PaymentAccountTitle, row.Amount, row.ReferenceNumber)).ToList();
 
@@ -504,6 +506,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         public long? OriginalInvoiceNumber { get; set; }
         public string? ReturnReason { get; set; }
         public string? ItemConditionCode { get; set; }
+        public string? PromotionName { get; set; }
     }
 
     private sealed class CustomerPurchaseLineRow
