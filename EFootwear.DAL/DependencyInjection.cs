@@ -1,3 +1,5 @@
+using EFootwear.BLL.Dashboards;
+using EFootwear.DAL.Dashboards;
 using EFootwear.BLL.Abstractions;
 using EFootwear.BLL.Common;
 using EFootwear.BLL.Core.Abstractions;
@@ -259,6 +261,8 @@ public static class DependencyInjection
         services.AddScoped<EFootwear.BLL.Purchases.Services.PurchaseReturnService>();
         services.AddScoped<IBusinessReportRepository, BusinessReportRepository>();
         services.AddScoped<BusinessReportService>();
+        services.AddScoped<IDashboardRepository, DashboardRepository>();
+        services.AddScoped<DashboardService>();
         services.AddScoped<IAccountingPeriodRepository, AccountingPeriodRepository>();
         services.AddScoped<AccountingPeriodService>();
         services.AddScoped<ICashAndBankBalanceRepository, CashAndBankBalanceRepository>();

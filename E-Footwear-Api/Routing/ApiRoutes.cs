@@ -254,6 +254,11 @@ public static class ApiRoutes
     }
 
     /// <summary>Sales Summary, Sales by Product and Stock Position.</summary>
+    public static class Dashboard
+    {
+        public const string Root = VersionPrefix + "/dashboard";
+    }
+
     public static class BusinessReports
     {
         public const string Root = VersionPrefix + "/business-reports";
