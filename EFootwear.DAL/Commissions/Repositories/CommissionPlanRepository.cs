@@ -34,6 +34,52 @@ public sealed class CommissionPlanRepository(DatabaseSession databaseSession, IC
         return rows.Select(row => ToResponse(row, [], [])).ToList();
     }
 
+    // The choice of plan mirrors the database's commission calculation: same store or every store, valid today, named people before open plans, newest first.
+    public async Task<IReadOnlyList<CommissionStaffPlanResponse>> ListStaffPlansAsync(CancellationToken cancellationToken)
+    {
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
+        var companyId = currentUser.CompanyId;
+        var rows = await databaseContext.Database.SqlQuery<StaffPlanRow>($"""
+            with today as (select cast(timezone(timezone, now()) as date) as day from platform.companies where id = {companyId}),
+            people as (
+                select st.id, st.code, st.name, st.designation, st.current_store_id, s.name as store_name, r.role
+                  from contacts.staff st
+                  join core.stores s on s.company_id = st.company_id and s.id = st.current_store_id
+                 cross join (values ('SALESMAN'), ('MANAGER')) as r(role)
+                 cross join today
+                 where st.company_id = {companyId} and not st.is_deleted and st.status = 'ACTIVE'
+                   and (st.left_on is null or st.left_on >= today.day)
+                   and (r.role = 'SALESMAN' or st.is_manager) and core.store_allowed(st.current_store_id)
+            )
+            select e.id as "StaffId", e.code as "StaffCode", e.name as "StaffName", e.designation as "Designation",
+                   e.current_store_id as "StoreId", e.store_name as "StoreName", e.role as "RoleCode",
+                   p.id as "PlanId", p.name as "PlanName", p.calc_type as "CalculationTypeCode", p.default_rate as "DefaultRate",
+                   p.default_fixed as "DefaultFixedAmountPerPiece", p.valid_from as "ValidFrom", p.valid_to as "ValidTo",
+                   coalesce(p.is_named, false) as "IsNamedInPlan",
+                   cast((select count(*) from hr.commission_rules cr cross join today
+                          where cr.company_id = {companyId} and cr.plan_id = p.id and cr.valid_from <= today.day
+                            and (cr.valid_to is null or cr.valid_to >= today.day)) as int) as "RuleCount"
+              from people e
+              left join lateral (
+                    select cp.*, exists (select 1 from hr.commission_plan_members m
+                                          where m.company_id = cp.company_id and m.plan_id = cp.id and m.staff_id = e.id) as is_named
+                      from hr.commission_plans cp cross join today
+                     where cp.company_id = {companyId} and cp.is_active and not cp.is_deleted and cp.applies_to = e.role
+                       and cp.valid_from <= today.day and (cp.valid_to is null or cp.valid_to >= today.day)
+                       and (cp.store_id is null or cp.store_id = e.current_store_id)
+                       and (not exists (select 1 from hr.commission_plan_members m where m.company_id = cp.company_id and m.plan_id = cp.id)
+                            or exists (select 1 from hr.commission_plan_members m
+                                        where m.company_id = cp.company_id and m.plan_id = cp.id and m.staff_id = e.id))
+                     order by exists (select 1 from hr.commission_plan_members m where m.company_id = cp.company_id and m.plan_id = cp.id) desc,
+                              cp.valid_from desc, cp.id desc
+                     limit 1) p on true
+             order by e.store_name, e.name, e.id, e.role desc
+            """).ToListAsync(cancellationToken);
+        return rows.Select(row => new CommissionStaffPlanResponse(row.StaffId, row.StaffCode, row.StaffName, row.Designation, row.StoreId, row.StoreName,
+            row.RoleCode, row.PlanId, row.PlanName, row.CalculationTypeCode, row.DefaultRate, row.DefaultFixedAmountPerPiece, row.ValidFrom, row.ValidTo,
+            row.IsNamedInPlan, row.RuleCount)).ToList();
+    }
+
     public async Task<CommissionPlanResponse?> FindAsync(Guid planId, CancellationToken cancellationToken)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
@@ -221,6 +267,26 @@ public sealed class CommissionPlanRepository(DatabaseSession databaseSession, IC
         public int MemberCount { get; set; }
         public int RuleCount { get; set; }
         public long RowVersion { get; set; }
+    }
+
+    private sealed class StaffPlanRow
+    {
+        public Guid StaffId { get; set; }
+        public string StaffCode { get; set; } = "";
+        public string StaffName { get; set; } = "";
+        public string? Designation { get; set; }
+        public Guid StoreId { get; set; }
+        public string StoreName { get; set; } = "";
+        public string RoleCode { get; set; } = "";
+        public Guid? PlanId { get; set; }
+        public string? PlanName { get; set; }
+        public string? CalculationTypeCode { get; set; }
+        public decimal? DefaultRate { get; set; }
+        public long? DefaultFixedAmountPerPiece { get; set; }
+        public DateOnly? ValidFrom { get; set; }
+        public DateOnly? ValidTo { get; set; }
+        public bool IsNamedInPlan { get; set; }
+        public int RuleCount { get; set; }
     }
 
     private sealed class MemberRow

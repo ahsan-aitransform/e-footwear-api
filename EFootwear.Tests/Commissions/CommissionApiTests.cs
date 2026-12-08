@@ -1,3 +1,4 @@
+using E_Footwear_Api.Routing;
 using System.Net;
 using System.Net.Http.Json;
 using EFootwear.Domain.Security;
@@ -65,6 +66,23 @@ public class CommissionApiTests(ApiTestEnvironment environment)
 
         Assert.Equal(1, await EntryCountInDatabaseAsync(environment, scenario.CompanyId));
         Assert.Equal(50, (await GetTotalsAsync(scenario.OwnerClient)).GetProperty("totalAmount").GetInt64());
+    }
+
+    [Fact]
+    public async Task Staff_by_plan_lists_every_staff_member_with_the_plan_that_applies_today()
+    {
+        var (scenario, _, salesmanId) = await NewShopWithSalesmanAsync(environment);
+        var otherSalesmanId = await PayrollTestHelpers.CreateStaffAsync(environment, scenario, "Other Salesman", scenario.FirstStoreId, 0);
+        await CreateSalesmanPlanAsync(scenario.OwnerClient, salesmanId, 3m);
+
+        var rows = (await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync($"{CommissionsUrl}/{ApiRoutes.Commissions.StaffPlans}")))
+            .EnumerateArray().Where(row => row.GetProperty("roleCode").GetString() == "SALESMAN").ToList();
+
+        var named = rows.Single(row => row.GetProperty("staffId").GetGuid() == salesmanId);
+        Assert.Equal(3m, named.GetProperty("defaultRate").GetDecimal());
+        Assert.True(named.GetProperty("isNamedInPlan").GetBoolean());
+        var other = rows.Single(row => row.GetProperty("staffId").GetGuid() == otherSalesmanId);
+        Assert.False(other.TryGetProperty("planId", out var planId) && planId.ValueKind != System.Text.Json.JsonValueKind.Null);
     }
 
     [Fact]

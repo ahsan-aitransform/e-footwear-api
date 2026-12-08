@@ -23,6 +23,11 @@ public sealed class CommissionPlansController(CommissionPlanService commissionPl
     public async Task<ActionResult<IReadOnlyList<CommissionPlanResponse>>> List(CancellationToken cancellationToken) =>
         Ok(await commissionPlanService.ListAsync(cancellationToken));
 
+    [HttpGet(ApiRoutes.Commissions.StaffPlans)]
+    [RequirePermission(PermissionCodes.Commissions.CommissionPlans.View)]
+    public async Task<ActionResult<IReadOnlyList<CommissionStaffPlanResponse>>> ListStaffPlans(CancellationToken cancellationToken) =>
+        Ok(await commissionPlanService.ListStaffPlansAsync(cancellationToken));
+
     [HttpGet(ApiRoutes.Commissions.PlanById)]
     [RequirePermission(PermissionCodes.Commissions.CommissionPlans.View)]
     public async Task<ActionResult<CommissionPlanResponse>> Get(Guid planId, CancellationToken cancellationToken) =>

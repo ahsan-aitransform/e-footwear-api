@@ -22,6 +22,9 @@ public sealed class CommissionPlanService(
     IUnitOfWork unitOfWork,
     ILogger<CommissionPlanService> logger)
 {
+    public Task<IReadOnlyList<CommissionStaffPlanResponse>> ListStaffPlansAsync(CancellationToken cancellationToken) =>
+        commissionPlanRepository.ListStaffPlansAsync(cancellationToken);
+
     public Task<IReadOnlyList<CommissionPlanResponse>> ListAsync(CancellationToken cancellationToken) =>
         commissionPlanRepository.ListAsync(cancellationToken);
 

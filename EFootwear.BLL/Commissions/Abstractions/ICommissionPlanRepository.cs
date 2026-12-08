@@ -34,4 +34,6 @@ public interface ICommissionPlanRepository
 
     /// <summary>The first day of a rule, or null when the plan has no such rule.</summary>
     Task<DateOnly?> FindRuleFirstDayAsync(Guid planId, Guid ruleId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<CommissionStaffPlanResponse>> ListStaffPlansAsync(CancellationToken cancellationToken);
 }
