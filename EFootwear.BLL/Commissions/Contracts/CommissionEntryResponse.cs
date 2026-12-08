@@ -27,4 +27,6 @@ public sealed record CommissionEntryResponse(
     DateTimeOffset? ApprovedAt,
     DateOnly? SalaryMonth,
     string SavedAt,
-    string StaffDesignation);
+    string StaffDesignation,
+    // For an entry of a return invoice: the number of the sale the goods came back from.
+    long? OriginalInvoiceNumber);

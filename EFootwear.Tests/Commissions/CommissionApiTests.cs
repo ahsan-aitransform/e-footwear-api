@@ -125,6 +125,11 @@ public class CommissionApiTests(ApiTestEnvironment environment)
         // one pair comes back for two new ones, so there is more to pay; the exchange names no salesman
         var exchange = await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(invoice), item, 1, 2);
         Assert.Equal(30, await NetCommissionAsync(scenario.CompanyId));
+        // searching for the sale number finds what was taken back by its return, which names that sale
+        var saleNumber = invoice.GetProperty("invoiceNumber").GetInt64();
+        var found = await ListEntriesAsync(scenario.OwnerClient, $"searchText={saleNumber}");
+        Assert.Contains(found.GetProperty("items").EnumerateArray(), entry => entry.GetProperty("entryTypeCode").GetString() == "REVERSAL"
+            && entry.GetProperty("originalInvoiceNumber").GetInt64() == saleNumber);
 
         var voidResponse = await scenario.OwnerClient.PostAsJsonAsync(
             SalesTestHelpers.VoidUrl(exchange.GetProperty("saleInvoice").GetProperty("id").GetGuid()), new { reason = "Entered by mistake" });

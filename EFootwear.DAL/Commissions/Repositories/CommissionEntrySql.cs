@@ -20,6 +20,7 @@ internal static class CommissionEntrySql
         join contacts.staff p on p.company_id = e.company_id and p.id = e.staff_id
         join hr.commission_plans pl on pl.company_id = e.company_id and pl.id = e.plan_id
         join sales.invoices i on i.company_id = e.company_id and i.id = e.invoice_id
+        left join sales.invoices oi on oi.company_id = i.company_id and oi.id = i.original_invoice_id
         left join hr.payroll_lines l on l.company_id = e.company_id and l.id = e.payroll_line_id
         where e.company_id = {0}
           and (cast({1} as uuid) is null or e.store_id = cast({1} as uuid))
@@ -29,7 +30,8 @@ internal static class CommissionEntrySql
           and (cast({5} as date) is null or e.sale_date <= cast({5} as date))
           and (cast({6} as boolean) or e.store_id = any(cast({7} as uuid[])))
           and (cast({8} as text) is null or p.name ilike cast({8} as text) escape '\' or p.code ilike cast({8} as text) escape '\'
-               or pl.name ilike cast({8} as text) escape '\' or cast(i.invoice_no as text) ilike cast({8} as text) escape '\')
+               or pl.name ilike cast({8} as text) escape '\' or cast(i.invoice_no as text) ilike cast({8} as text) escape '\'
+               or cast(oi.invoice_no as text) ilike cast({8} as text) escape '\')
         """;
 
     /// <summary>Added by the reports after <see cref="FromAndWhere"/>: the entries saved in a time. Parameters: 9 from, 10 before.</summary>
@@ -56,7 +58,8 @@ internal static class CommissionEntrySql
         e.qty as "Quantity", e.base_amount as "BaseAmount", e.commission_amount as "CommissionAmount", e.status as "StatusCode",
         e.approved_at as "ApprovedAt", l.period_month as "SalaryMonth",
         to_char(timezone(co.timezone, e.created_at), 'YYYY-MM-DD HH24:MI') as "SavedAt",
-        coalesce(nullif(btrim(p.designation), ''), case when p.is_manager then 'Manager' else 'Salesman' end) as "StaffDesignation"
+        coalesce(nullif(btrim(p.designation), ''), case when p.is_manager then 'Manager' else 'Salesman' end) as "StaffDesignation",
+        oi.invoice_no as "OriginalInvoiceNumber"
         """;
 
     /// <summary>
@@ -72,11 +75,12 @@ internal static class CommissionEntrySql
         sum(e.qty) as "Quantity", cast(sum(e.base_amount) as bigint) as "BaseAmount", cast(sum(e.commission_amount) as bigint) as "CommissionAmount",
         e.status as "StatusCode", max(e.approved_at) as "ApprovedAt", l.period_month as "SalaryMonth",
         to_char(timezone(co.timezone, max(e.created_at)), 'YYYY-MM-DD HH24:MI') as "SavedAt",
-        coalesce(nullif(btrim(p.designation), ''), case when p.is_manager then 'Manager' else 'Salesman' end) as "StaffDesignation"
+        coalesce(nullif(btrim(p.designation), ''), case when p.is_manager then 'Manager' else 'Salesman' end) as "StaffDesignation",
+        oi.invoice_no as "OriginalInvoiceNumber"
         """;
 
     public const string InvoiceGroupBy = """
-        group by e.store_id, s.name, e.staff_id, p.code, p.name, e.sale_date, e.invoice_id, i.invoice_no, e.entry_type, e.status, l.period_month, co.timezone, p.designation, p.is_manager
+        group by e.store_id, s.name, e.staff_id, p.code, p.name, e.sale_date, e.invoice_id, i.invoice_no, oi.invoice_no, e.entry_type, e.status, l.period_month, co.timezone, p.designation, p.is_manager
         """;
 
     internal sealed class EntryRow
@@ -104,10 +108,11 @@ internal static class CommissionEntrySql
         public DateOnly? SalaryMonth { get; set; }
         public string SavedAt { get; set; } = "";
         public string StaffDesignation { get; set; } = "";
+        public long? OriginalInvoiceNumber { get; set; }
     }
 
     internal static CommissionEntryResponse ToResponse(EntryRow row) => new(
         row.Id, row.StoreId, row.StoreName, row.StaffId, row.StaffCode, row.StaffName, row.PlanId, row.PlanName, row.SaleDate, row.InvoiceId,
         row.InvoiceNumber, row.EntryTypeCode, row.CalculationTypeCode, row.Rate, row.FixedAmountPerPiece, row.Quantity, row.BaseAmount,
-        row.CommissionAmount, row.StatusCode, row.ApprovedAt, row.SalaryMonth, row.SavedAt, row.StaffDesignation);
+        row.CommissionAmount, row.StatusCode, row.ApprovedAt, row.SalaryMonth, row.SavedAt, row.StaffDesignation, row.OriginalInvoiceNumber);
 }
