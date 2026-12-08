@@ -1,6 +1,7 @@
 using E_Footwear_Api.Routing;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using EFootwear.Domain.Security;
 using EFootwear.Domain.Security.Permissions;
 using EFootwear.Tests.Infrastructure;
@@ -115,25 +116,80 @@ public class CommissionApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
-    public async Task A_return_takes_the_commission_back_and_the_net_is_zero()
+    public async Task Returning_one_pair_of_two_takes_back_only_its_commission_and_voiding_the_exchange_gives_it_back()
     {
         var (scenario, item, salesmanId) = await NewShopWithSalesmanAsync(environment);
         await CreateSalesmanPlanAsync(scenario.OwnerClient, salesmanId, 3m);
         var invoice = await PostSaleBySalesmanAsync(environment, scenario, item, 2, salesmanId);
 
-        // returned in an exchange that names no salesman, so the new pair earns nothing
-        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SalesTestHelpers.ExchangesUrl,
-            SalesTestHelpers.SameArticleExchangeBody(scenario.FirstStoreId, item, SalesTestHelpers.FirstLineId(invoice), 2));
+        // one pair comes back for two new ones, so there is more to pay; the exchange names no salesman
+        var exchange = await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(invoice), item, 1, 2);
+        Assert.Equal(30, await NetCommissionAsync(scenario.CompanyId));
 
-        await environment.SaveRecordsOnTheirOwnDatesAsync(scenario.CompanyId);
-        var report = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(SummaryReportUrl(scenario.FirstStoreId)));
-        Assert.Equal(60, report.GetProperty("totalEarnedAmount").GetInt64());
-        Assert.Equal(-60, report.GetProperty("totalReversedAmount").GetInt64());
-        Assert.Equal(0, report.GetProperty("totalNetAmount").GetInt64());
-        var entries = await ListEntriesAsync(scenario.OwnerClient);
-        Assert.Equal(2, entries.GetProperty("totalCount").GetInt64());
-        Assert.Contains(entries.GetProperty("items").EnumerateArray(), entry => entry.GetProperty("entryTypeCode").GetString() == "REVERSAL");
+        var voidResponse = await scenario.OwnerClient.PostAsJsonAsync(
+            SalesTestHelpers.VoidUrl(exchange.GetProperty("saleInvoice").GetProperty("id").GetGuid()), new { reason = "Entered by mistake" });
+        await TestScenarioBuilder.EnsureSuccessAsync(voidResponse);
+        Assert.Equal(60, await NetCommissionAsync(scenario.CompanyId));
+
+        // after the void both pairs can come back again, one at a time
+        await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(invoice), item, 1, 2);
+        await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(invoice), item, 1, 2);
+        Assert.Equal(0, await NetCommissionAsync(scenario.CompanyId));
     }
+
+    [Fact]
+    public async Task An_exchange_with_nothing_to_pay_leaves_the_commission_as_it_was_until_the_new_item_is_returned()
+    {
+        var (scenario, item, salesmanId) = await NewShopWithSalesmanAsync(environment);
+        await CreateSalesmanPlanAsync(scenario.OwnerClient, salesmanId, 3m);
+        var invoice = await PostSaleBySalesmanAsync(environment, scenario, item, 2, salesmanId);
+
+        var first = await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(invoice), item, 1, 1);
+        var second = await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(first.GetProperty("saleInvoice")), item, 1, 1);
+        Assert.Equal(60, await NetCommissionAsync(scenario.CompanyId));
+        Assert.Equal(1, await EntryCountInDatabaseAsync(environment, scenario.CompanyId));
+
+        // the replacement of the replacement is returned: the commission of the first pair goes
+        await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(second.GetProperty("saleInvoice")), item, 1, 2);
+        Assert.Equal(30, await NetCommissionAsync(scenario.CompanyId));
+        // and then the pair that was never exchanged
+        await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(invoice), item, 1, 2);
+        Assert.Equal(0, await NetCommissionAsync(scenario.CompanyId));
+    }
+
+    [Fact]
+    public async Task An_exchange_with_nothing_to_pay_by_another_salesman_moves_the_salesmans_commission_to_them()
+    {
+        var (scenario, item, firstId) = await NewShopWithSalesmanAsync(environment);
+        var secondId = await PayrollTestHelpers.CreateStaffAsync(environment, scenario, "Bilal Salesman", scenario.FirstStoreId, 0);
+        await CreatePlanAsync(scenario.OwnerClient, PlanBody("All salesmen", rate: 3m));
+        var invoice = await PostSaleBySalesmanAsync(environment, scenario, item, 2, firstId);
+
+        var exchange = await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(invoice), item, 1, 1, secondId);
+        Assert.Equal(30, await NetCommissionOfAsync(firstId));
+        Assert.Equal(30, await NetCommissionOfAsync(secondId));
+
+        // the new pair comes back later: only the second salesman loses it
+        await ExchangeAsync(scenario, SalesTestHelpers.FirstLineId(exchange.GetProperty("saleInvoice")), item, 1, 2);
+        Assert.Equal(30, await NetCommissionOfAsync(firstId));
+        Assert.Equal(0, await NetCommissionOfAsync(secondId));
+    }
+
+    private Task<long> NetCommissionOfAsync(Guid staffId) => environment.Database.QueryScalarAsOwnerAsync<long>(
+        "select coalesce(sum(commission_amount), 0)::bigint from hr.commission_entries where staff_id = $1", staffId);
+
+    private async Task<JsonElement> ExchangeAsync(
+        OwnerCompanyScenario scenario, Guid originalLineId, SalesTestHelpers.StockedItem item, int returned, int taken, Guid? salesmanStaffId = null)
+    {
+        var cashAccountId = await SalesTestHelpers.CashAccountIdAsync(environment, scenario.CompanyId);
+        object[] payments = taken == returned ? [] : [SalesTestHelpers.CashPayment(cashAccountId, item.ShelfPrice * (taken - returned))];
+        return await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, SalesTestHelpers.ExchangesUrl, SalesTestHelpers.ExchangeBody(
+            scenario.FirstStoreId, [SalesTestHelpers.ReturnedLine(originalLineId, returned)],
+            [SalesTestHelpers.Line(item.VariantId, taken, item.ShelfPrice)], payments, salesmanStaffId: salesmanStaffId));
+    }
+
+    private Task<long> NetCommissionAsync(Guid companyId) => environment.Database.QueryScalarAsOwnerAsync<long>(
+        "select coalesce(sum(commission_amount), 0)::bigint from hr.commission_entries where company_id = $1", companyId);
 
     [Fact]
     public async Task A_voided_invoice_takes_its_commission_back()

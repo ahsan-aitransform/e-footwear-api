@@ -77,14 +77,14 @@ public static class SalesTestHelpers
 
     public static object ExchangeBody(
         Guid storeId, IReadOnlyList<object> returnedLines, IReadOnlyList<object> newSaleLines, IReadOnlyList<object> payments, long cashReturned = 0,
-        Guid? customerId = null, Guid? clientTransactionId = null) =>
+        Guid? customerId = null, Guid? clientTransactionId = null, Guid? salesmanStaffId = null) =>
         new
         {
             storeId,
             exchangeDate = TestSaleDate,
             clientTransactionId = clientTransactionId ?? Guid.NewGuid(),
             customerId,
-            salesmanStaffId = (Guid?)null,
+            salesmanStaffId,
             walkInCustomerName = (string?)null,
             walkInCustomerMobile = (string?)null,
             posTerminalDeviceId = (Guid?)null,
