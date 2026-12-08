@@ -147,7 +147,12 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
                    (i.related_invoice_id is not null) as "IsPartOfExchange", i.void_reason as "VoidReason", i.voided_at as "VoidedAt",
                    voider.full_name as "VoidedByName",
                    coalesce((select -bags.quantity from inv.shopping_bag_movements bags
-                              where bags.company_id = i.company_id and bags.invoice_id = i.id and bags.movement_type = 'SALE'), 0) as "ShoppingBagCount"
+                              where bags.company_id = i.company_id and bags.invoice_id = i.id and bags.movement_type = 'SALE'), 0) as "ShoppingBagCount",
+                   coalesce(customer.phone, i.walkin_mobile) as "CustomerPhone",
+                   array(select v.barcode from sales.invoice_lines il
+                           join catalog.variants v on v.company_id = il.company_id and v.id = il.variant_id
+                          where il.company_id = i.company_id and il.invoice_id = i.id and il.sale_date = i.sale_date
+                          order by il.line_no) as "Barcodes"
               from sales.invoices i
               join core.stores s on s.company_id = i.company_id and s.id = i.store_id
               left join contacts.customers customer on customer.company_id = i.company_id and customer.id = i.customer_id
@@ -178,7 +183,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         return await rows.ToCursorPageAsync(BuildOrder(pageRequest), pageRequest, totalCount, row => new SaleInvoiceListItemResponse(
             row.Id, row.StoreId, row.StoreName, row.DocumentTypeCode, row.InvoiceNumber, row.DailyBillNumber, row.SaleDate, row.CustomerName,
             row.WalkInCustomerName, row.SalesmanName, row.NetAmount, row.PaidAmount, row.StatusCode, row.IsPartOfExchange,
-            row.VoidReason, row.VoidedAt, row.VoidedByName, row.ShoppingBagCount), cancellationToken);
+            row.VoidReason, row.VoidedAt, row.VoidedByName, row.ShoppingBagCount, row.CustomerPhone, row.Barcodes), cancellationToken);
     }
 
     private static CursorOrder<InvoiceListRow> BuildOrder(PageRequest pageRequest)
@@ -553,6 +558,8 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
         public DateTimeOffset? VoidedAt { get; set; }
         public string? VoidedByName { get; set; }
         public int ShoppingBagCount { get; set; }
+        public string? CustomerPhone { get; set; }
+        public string[] Barcodes { get; set; } = [];
     }
 
     private sealed class SaleItemRow

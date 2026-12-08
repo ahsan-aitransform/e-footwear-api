@@ -34,6 +34,8 @@ public class SalePostingApiTests(ApiTestEnvironment environment)
             scenario.FirstStoreId, [Line(item.VariantId, 2, 1_000)], [CashPayment(cashAccountId, 2_000)], cashReturned: 500));
 
         Assert.Equal("SALE", invoice.GetProperty("documentTypeCode").GetString());
+        var listed = (await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync(InvoicesUrl))).GetProperty("items")[0];
+        Assert.Single(listed.GetProperty("barcodes").EnumerateArray());
         Assert.Equal(1, invoice.GetProperty("invoiceNumber").GetInt64());
         Assert.Equal(2_000, invoice.GetProperty("netAmount").GetInt64());
         Assert.Equal(2_500, invoice.GetProperty("paidAmount").GetInt64());

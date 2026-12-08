@@ -18,4 +18,8 @@ public sealed record SaleInvoiceListItemResponse(
     string? VoidReason,
     DateTimeOffset? VoidedAt,
     string? VoidedByName,
-    int ShoppingBagCount);
+    int ShoppingBagCount,
+    // The saved customer's phone, or the mobile typed for a walk-in customer.
+    string? CustomerPhone,
+    // The barcodes of the items on the invoice, in line order.
+    IReadOnlyList<string> Barcodes);
