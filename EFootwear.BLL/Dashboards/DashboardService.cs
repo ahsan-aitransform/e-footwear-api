@@ -19,7 +19,7 @@ public sealed class DashboardService(
     ICashAndBankBalanceRepository cashRepository,
     ICurrentUser currentUser)
 {
-    private const int TopProductCount = 5;
+    private const int TopProductCount = 10;
     private const int CutSizeRowLimit = 5000;
 
     /// <summary>The sales figures cover the bills of the dates and times asked for, today when none are given. Stock, money and approvals are as they stand now.</summary>
@@ -52,7 +52,7 @@ public sealed class DashboardService(
             };
             if (!isAccountant)
             {
-                var products = await reportRepository.GetSalesByGroupAsync(savedRange, salesFilter, "PRODUCT", TopProductCount, cancellationToken);
+                var products = await reportRepository.GetSalesByGroupAsync(savedRange, salesFilter, "PRODUCT", TopProductCount, cancellationToken, isTopByQuantity: true);
                 response = response with
                 {
                     StoreSales = rows.GroupBy(row => (row.StoreId, row.StoreName))

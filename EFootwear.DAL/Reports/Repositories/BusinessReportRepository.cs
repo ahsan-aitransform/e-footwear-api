@@ -81,7 +81,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
     }
 
     public async Task<SalesByGroupResponse> GetSalesByGroupAsync(
-        SavedTimeRange savedRange, SalesReportFilter filter, string dimensionCode, int rowLimit, CancellationToken cancellationToken)
+        SavedTimeRange savedRange, SalesReportFilter filter, string dimensionCode, int rowLimit, CancellationToken cancellationToken, bool isTopByQuantity = false)
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         // The group is one of a fixed few: its key, name, code and the table that names it are fixed texts.
@@ -116,9 +116,9 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
               from lines l
               __JOIN__
              group by 1, 2
-             order by sum(l.net_amount) desc, 2
+             order by __TOP_ORDER__ desc, 2
              limit {11}
-            """), SalesParameters(savedRange, filter, TopGroupCount)).ToListAsync(cancellationToken);
+            """).Replace("__TOP_ORDER__", isTopByQuantity ? "sum(l.qty)" : "sum(l.net_amount)"), SalesParameters(savedRange, filter, TopGroupCount)).ToListAsync(cancellationToken);
 
         return new SalesByGroupResponse(
             dimensionCode,

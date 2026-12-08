@@ -8,7 +8,7 @@ public interface IBusinessReportRepository
 {
     Task<IReadOnlyList<SalesSummaryRowResponse>> GetSalesSummaryAsync(SavedTimeRange savedRange, SalesReportFilter filter, string groupByCode, CancellationToken cancellationToken);
 
-    Task<SalesByGroupResponse> GetSalesByGroupAsync(SavedTimeRange savedRange, SalesReportFilter filter, string dimensionCode, int rowLimit, CancellationToken cancellationToken);
+    Task<SalesByGroupResponse> GetSalesByGroupAsync(SavedTimeRange savedRange, SalesReportFilter filter, string dimensionCode, int rowLimit, CancellationToken cancellationToken, bool isTopByQuantity = false);
 
     Task<SalesInvoiceReportResponse> GetSalesInvoicesAsync(SavedTimeRange savedRange, SalesReportFilter filter, int rowLimit, CancellationToken cancellationToken);
 
