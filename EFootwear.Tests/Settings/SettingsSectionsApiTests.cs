@@ -195,8 +195,8 @@ public class SettingsSectionsApiTests(ApiTestEnvironment environment)
 
         var initial = await (await scenario.OwnerClient.GetAsync(PaymentMethodsUrl)).ReadSuccessJsonAsync();
         Assert.False(initial.GetProperty("isStored").GetBoolean());
-        Assert.Equal(5, initial.GetProperty("values").GetProperty("methods").GetArrayLength());
-        Assert.Equal(5, (await (await cashier.GetAsync(EnabledPaymentMethodsUrl)).ReadSuccessJsonAsync()).GetArrayLength());
+        Assert.Equal(7, initial.GetProperty("values").GetProperty("methods").GetArrayLength());   // five built in, JazzCash and EasyPaisa
+        Assert.Equal(7, (await (await cashier.GetAsync(EnabledPaymentMethodsUrl)).ReadSuccessJsonAsync()).GetArrayLength());
 
         object Method(string code, bool enabled, int order, string? name = null) =>
             new { code, isEnabled = enabled, displayNameEnglish = name, displayNameUrdu = (string?)null, sortOrder = order };

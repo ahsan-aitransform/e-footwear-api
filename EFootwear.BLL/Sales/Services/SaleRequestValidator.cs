@@ -71,10 +71,8 @@ public static class SaleRequestValidator
 
         foreach (var payment in rows)
         {
-            if (!PaymentMethodCodes.All.Contains(payment.PaymentMethodCode))
-                throw new DomainException(ErrorKind.Validation, "The payment method is not valid.");
             if (!enabledPaymentMethodCodes.Contains(payment.PaymentMethodCode))
-                throw new DomainException(ErrorKind.Validation, $"The payment method {payment.PaymentMethodCode} is switched off for this company.");
+                throw new DomainException(ErrorKind.Validation, $"The payment method {payment.PaymentMethodCode} is not offered by this company.");
             if (payment.Amount <= 0)
                 throw new DomainException(ErrorKind.Validation, "Every payment needs an amount above zero.");
             if (payment.PaymentAccountId == Guid.Empty)

@@ -46,6 +46,19 @@ public class SalePostingApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task A_sale_can_be_paid_with_a_wallet_method_and_not_with_one_the_company_does_not_offer()
+    {
+        var (scenario, item, cashAccountId) = await NewShopAsync();
+        object Payment(string code) => new { paymentMethodCode = code, paymentAccountId = cashAccountId, amount = 1_000, referenceNumber = "TX-1" };
+
+        var invoice = await PostSaleAsync(scenario.OwnerClient, SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 1, 1_000)], [Payment("JAZZCASH")]));
+        Assert.Equal("JAZZCASH", invoice.GetProperty("payments")[0].GetProperty("paymentMethodCode").GetString());
+
+        var refused = await scenario.OwnerClient.PostAsJsonAsync(NewSaleUrl, SaleBody(scenario.FirstStoreId, [Line(item.VariantId, 1, 1_000)], [Payment("NOSUCHWALLET")]));
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
     public async Task A_sale_that_is_not_paid_in_full_is_refused_with_or_without_a_customer()
     {
         var (scenario, item, cashAccountId) = await NewShopAsync();

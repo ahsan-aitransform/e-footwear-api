@@ -94,6 +94,12 @@ public class SettingsDomainRulesTests
         Assert.Throws<DomainException>(() => PaymentMethodsSettingsRules.Normalize(
             new PaymentMethodsSettings([.. all.Skip(1), new PaymentMethodSetting("BITCOIN", true, null, null, 9)])));
         Assert.All(PaymentMethodsSettingsRules.DefaultWhenNotConfigured().Methods, method => Assert.True(method.IsEnabled));
+
+        // a method the owner created needs a name, a well formed code and a name no other method has
+        var wallet = new PaymentMethodSetting("SADAPAY", true, "SadaPay", null, 9);
+        Assert.Equal(6, PaymentMethodsSettingsRules.Normalize(new PaymentMethodsSettings([.. all, wallet])).Methods.Count);
+        Assert.Throws<DomainException>(() => PaymentMethodsSettingsRules.Normalize(new PaymentMethodsSettings([.. all, wallet with { Code = "sada pay" }])));
+        Assert.Throws<DomainException>(() => PaymentMethodsSettingsRules.Normalize(new PaymentMethodsSettings([.. all, wallet, wallet with { Code = "SADAPAY2" }])));
     }
 
     [Fact]

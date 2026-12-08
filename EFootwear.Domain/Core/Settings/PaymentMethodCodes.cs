@@ -1,8 +1,8 @@
 namespace EFootwear.Domain.Core.Settings;
 
 /// <summary>
-/// The payment methods the sales tables accept. They mirror the CHECK constraint of sales.payments.method: adding a method
-/// needs a schema change in the Sales module first, then one constant here.
+/// The built-in payment methods, which every company has (it may switch them off). The owner adds more, such as JazzCash; their codes
+/// follow <see cref="CustomCodePattern"/>, the same shape sales.payments.method accepts.
 /// </summary>
 public static class PaymentMethodCodes
 {
@@ -14,4 +14,6 @@ public static class PaymentMethodCodes
 
     /// <summary>All methods, in the order a screen lists them when nothing is configured.</summary>
     public static readonly IReadOnlyList<string> All = [Cash, Card, BankTransfer, Cheque, Online];
+
+    public const string CustomCodePattern = "^[A-Z0-9_]{2,30}$";
 }
