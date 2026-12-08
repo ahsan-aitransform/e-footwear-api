@@ -164,9 +164,15 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
             return rows.Select(row => new SalesFilterOptionResponse(row.Id, row.Name)).ToList();
         }
 
+        // Salesmen are the staff of the caller's own stores; the other lists belong to the whole company.
+        var salesmen = await databaseContext.Database.SqlQuery<OptionRow>($"""
+            select id as "Id", name as "Name" from contacts.staff
+             where company_id = {currentUser.CompanyId} and core.store_allowed(current_store_id) order by name
+            """).ToListAsync(cancellationToken);
+
         return new SalesFilterOptionsResponse(
             await ListAsync("contacts.vendors"), await ListAsync("master.categories"), await ListAsync("master.genders"),
-            await ListAsync("master.seasons"), await ListAsync("contacts.staff"));
+            await ListAsync("master.seasons"), salesmen.Select(row => new SalesFilterOptionResponse(row.Id, row.Name)).ToList());
     }
 
     public async Task<StockPositionResponse> GetStockPositionAsync(StockPositionFilter filter, int rowLimit, CancellationToken cancellationToken)

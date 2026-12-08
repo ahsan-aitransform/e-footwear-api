@@ -389,6 +389,7 @@ public sealed class SaleInvoiceReadRepository(DatabaseSession databaseSession, I
                    case when a.system_role = 'BANK' or a.group_code = '102' then 'BANK' else 'CASH' end as "KindCode", a.store_id as "StoreId"
               from acct.accounts a
              where a.company_id = {companyId} and a.is_active and a.is_postable and not a.is_subledger_control
+               and (a.store_id is null or core.store_allowed(a.store_id))
                and (a.system_role in ('CASH', 'BANK') or a.group_code in ('101', '102'))
              order by case when a.system_role = 'CASH' then 0 else 1 end, a.code
             """).ToListAsync(cancellationToken);

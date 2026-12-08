@@ -122,7 +122,7 @@ public class ProductReadModelsApiTests(ApiTestEnvironment environment)
     // ---------- Products Stock with Sizes On Multiple Stores ----------
 
     [Fact]
-    public async Task Stock_on_several_stores_lists_each_size_per_store_hides_empty_stock_and_shows_every_store_to_managers_and_cashiers()
+    public async Task Stock_on_several_stores_lists_each_size_per_store_hides_empty_stock_and_shows_managers_and_cashiers_only_their_own_store()
     {
         var (scenario, lookups) = await NewCompanyAsync();
         var secondStore = await scenario.CreateStoreAsync("S2");
@@ -138,13 +138,13 @@ public class ProductReadModelsApiTests(ApiTestEnvironment environment)
         Assert.Equal(2, filtered.GetProperty("totalCount").GetInt32());
         Assert.Equal(0, (await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync($"{Url(ApiRoutes.Products.StockByStore)}?searchText=zzz"))).GetProperty("totalCount").GetInt32());
 
-        // a manager or cashier who works in one store only still sees every store
+        // a manager or cashier sees only the store they work in
         foreach (var roleCode in new[] { "STORE_MANAGER", "CASHIER_SALESMAN" })
         {
             var person = await scenario.SignInUserWithPermissionsAsync(roleCode, [scenario.FirstStoreId], PermissionCodes.Products.ProductsStockWithSizesOnMultipleStores.View);
             var seen = await OwnerCompanyScenario.ReadJsonAsync(await person.GetAsync(Url(ApiRoutes.Products.StockByStore)));
-            Assert.Equal(2, seen.GetProperty("totalCount").GetInt32());
-            Assert.Contains(seen.GetProperty("items").EnumerateArray(), row => row.GetProperty("storeId").GetGuid() == secondStore);
+            Assert.Equal(1, seen.GetProperty("totalCount").GetInt32());
+            Assert.DoesNotContain(seen.GetProperty("items").EnumerateArray(), row => row.GetProperty("storeId").GetGuid() == secondStore);
         }
 
         var withoutIt = await scenario.SignInUserWithPermissionsAsync("CASHIER_SALESMAN", [scenario.FirstStoreId]);

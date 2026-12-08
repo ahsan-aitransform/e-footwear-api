@@ -196,8 +196,8 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
 
     public async Task<PagedResult<ProductStockByStoreRowResponse>> ListStockByStoreAsync(ProductStockFilter filter, PageRequest pageRequest, CancellationToken cancellationToken)
     {
-        // Every store of the company: whoever may open this screen sees where a size is, also in stores they do not work in.
-        var databaseContext = await databaseSession.GetDatabaseContextForReadingAllStoresAsync(cancellationToken);
+        // Only the caller's own stores; the owner has them all.
+        var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var parameters = new SqlParameterList();
         var company = parameters.Add(currentUser.CompanyId);
         var search = "";

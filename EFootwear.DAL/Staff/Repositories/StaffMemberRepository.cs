@@ -44,8 +44,10 @@ public sealed class StaffMemberRepository(DatabaseSession databaseSession, ICurr
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
+        var storeIds = AllowedStoreIds(databaseContext);
         var staff = databaseContext.StaffMembers.AsNoTracking()
-            .Where(member => member.CompanyId == companyId && !member.IsDeleted && member.Status == ContactStatusCodes.Active);
+            .Where(member => member.CompanyId == companyId && !member.IsDeleted && member.Status == ContactStatusCodes.Active
+                             && storeIds.Contains(member.CurrentStoreId));
         if (searchText is not null)
         {
             var pattern = LikePattern.Contains(searchText);
@@ -119,7 +121,9 @@ public sealed class StaffMemberRepository(DatabaseSession databaseSession, ICurr
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
-        var staff = await databaseContext.StaffMembers.SingleOrDefaultAsync(candidate => candidate.CompanyId == companyId && candidate.Id == staffId && !candidate.IsDeleted, cancellationToken)
+        var storeIds = AllowedStoreIds(databaseContext);
+        var staff = await databaseContext.StaffMembers.SingleOrDefaultAsync(candidate => candidate.CompanyId == companyId && candidate.Id == staffId && !candidate.IsDeleted
+                                                                                        && storeIds.Contains(candidate.CurrentStoreId), cancellationToken)
                     ?? throw new DomainException(ErrorKind.NotFound, "The staff member was not found.");
         // The store of an existing staff member only changes through a transfer, which leaves a history row.
         ApplyFields(staff, record);
@@ -130,7 +134,9 @@ public sealed class StaffMemberRepository(DatabaseSession databaseSession, ICurr
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
-        var staff = await databaseContext.StaffMembers.SingleOrDefaultAsync(candidate => candidate.CompanyId == companyId && candidate.Id == staffId && !candidate.IsDeleted, cancellationToken)
+        var storeIds = AllowedStoreIds(databaseContext);
+        var staff = await databaseContext.StaffMembers.SingleOrDefaultAsync(candidate => candidate.CompanyId == companyId && candidate.Id == staffId && !candidate.IsDeleted
+                                                                                        && storeIds.Contains(candidate.CurrentStoreId), cancellationToken)
                     ?? throw new DomainException(ErrorKind.NotFound, "The staff member was not found.");
         staff.IsDeleted = true;
         staff.DeletedAt = dateTimeProvider.UtcNow;
@@ -181,6 +187,10 @@ public sealed class StaffMemberRepository(DatabaseSession databaseSession, ICurr
 
     // ---------------------------------------------------------------- helpers
 
+    // Staff are not covered by row-level security, so a person limited to some stores is limited here to the staff of those stores.
+    private static IQueryable<Guid> AllowedStoreIds(ApplicationDatabaseContext databaseContext) =>
+        databaseContext.Stores.FromSql($"select * from core.stores where core.store_allowed(id)").Select(store => store.Id);
+
     private static void ApplyFields(StaffMember staff, StaffMemberWriteRecord record)
     {
         staff.Name = record.Name;
@@ -198,8 +208,9 @@ public sealed class StaffMemberRepository(DatabaseSession databaseSession, ICurr
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var companyId = currentUser.CompanyId;
         var cities = databaseContext.Set<MasterListItem>(MasterListDefinitions.City.EntityName).AsNoTracking();
+        var storeIds = AllowedStoreIds(databaseContext);
         return from staff in databaseContext.StaffMembers.AsNoTracking()
-               where staff.CompanyId == companyId && !staff.IsDeleted
+               where staff.CompanyId == companyId && !staff.IsDeleted && storeIds.Contains(staff.CurrentStoreId)
                join city in cities on new { staff.CompanyId, Id = staff.CityId } equals new { city.CompanyId, Id = (Guid?)city.Id } into cityGroup
                from city in cityGroup.DefaultIfEmpty()
                join store in databaseContext.Stores.AsNoTracking() on new { staff.CompanyId, Id = staff.CurrentStoreId } equals new { store.CompanyId, store.Id } into storeGroup

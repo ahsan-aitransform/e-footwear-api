@@ -60,18 +60,6 @@ public sealed class DatabaseSession(
         return _databaseContext;
     }
 
-    /// <summary>
-    /// The context for a read that covers every store of the company, whatever stores the caller works in (Products Stock with Sizes on Multiple
-    /// Stores). The company limit stays. The caller's own stores apply again at the next <see cref="GetDatabaseContextAsync"/>. Never write through it.
-    /// </summary>
-    public async Task<ApplicationDatabaseContext> GetDatabaseContextForReadingAllStoresAsync(CancellationToken cancellationToken)
-    {
-        var databaseContext = await GetDatabaseContextAsync(cancellationToken);
-        await databaseContext.Database.ExecuteSqlAsync($"select set_config({SessionContextKeys.AllStores}, {SessionContextKeys.On}, true)", cancellationToken);
-        _appliedScope = null;
-        return databaseContext;
-    }
-
     private async Task<(NpgsqlConnection Connection, NpgsqlTransaction Transaction)> ApplyScopeAsync(
         CancellationToken cancellationToken)
     {
