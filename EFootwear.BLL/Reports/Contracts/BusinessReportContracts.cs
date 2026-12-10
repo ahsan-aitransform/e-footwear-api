@@ -93,7 +93,8 @@ public sealed record DeadStockRowResponse(
     decimal PiecesInStock,
     decimal PiecesSold,
     DateOnly? LastSoldOn,
-    long CostValueAmount);
+    long CostValueAmount,
+    long SaleValueAmount);
 
 public sealed record DeadStockResponse(Guid? StoreId, decimal MinimumQuantitySold, bool IsTruncated, IReadOnlyList<DeadStockRowResponse> Rows);
 
@@ -110,7 +111,8 @@ public sealed record CutSizeRowResponse(
     int MissingSizeCount,
     int TotalSizeCount,
     decimal PieceCount,
-    long CostValueAmount);
+    long CostValueAmount,
+    long SaleValueAmount);
 
 public sealed record CutSizeResponse(Guid? StoreId, bool IsTruncated, IReadOnlyList<CutSizeRowResponse> Rows);
 
@@ -132,7 +134,8 @@ public sealed record StockAgingRowResponse(
     int OldestDays,
     long CostValueAmount,
     long CostValueOver90Amount,
-    string Sizes);
+    string Sizes,
+    long SaleValueAmount);
 
 public sealed record StockAgingResponse(Guid? StoreId, bool IsTruncated, IReadOnlyList<StockAgingRowResponse> Rows);
 

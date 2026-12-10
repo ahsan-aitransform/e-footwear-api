@@ -352,9 +352,12 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         // Stock in hand per product and store, the pieces sold in the time chosen (returns count against them), and the last day the product sold in that store.
         var rows = await databaseContext.Database.SqlQuery<DeadStockRow>($"""
             with stock as (
-                select v.product_id, b.store_id, sum(b.qty_on_hand) as pieces, round(sum(b.qty_on_hand * b.avg_cost)) as cost_value
+                select v.product_id, b.store_id, sum(b.qty_on_hand) as pieces, round(sum(b.qty_on_hand * b.avg_cost)) as cost_value,
+                       round(sum(b.qty_on_hand * coalesce(o.sale_price, vp.sale_price, 0))) as sale_value
                   from inv.stock_balances b
                   join catalog.variants v on v.company_id = b.company_id and v.id = b.variant_id
+                  left join catalog.variant_prices vp on vp.company_id = b.company_id and vp.variant_id = b.variant_id
+                  left join catalog.store_price_overrides o on o.company_id = b.company_id and o.store_id = b.store_id and o.variant_id = b.variant_id
                  where b.company_id = {companyId} and b.qty_on_hand > 0
                    and (cast({storeId} as uuid) is null or b.store_id = cast({storeId} as uuid))
                  group by v.product_id, b.store_id
@@ -373,7 +376,8 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
             )
             select p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", s.id as "StoreId", s.name as "StoreName",
                    cast(st.pieces as numeric) as "PiecesInStock", cast(coalesce(so.pieces_sold, 0) as numeric) as "PiecesSold",
-                   cast(so.last_sold_at as date) as "LastSoldOn", cast(st.cost_value as bigint) as "CostValueAmount"
+                   cast(so.last_sold_at as date) as "LastSoldOn", cast(st.cost_value as bigint) as "CostValueAmount",
+                   cast(st.sale_value as bigint) as "SaleValueAmount"
               from stock st
               join catalog.products p on p.company_id = {companyId} and p.id = st.product_id
               join core.stores s on s.company_id = {companyId} and s.id = st.store_id
@@ -389,7 +393,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
 
         var isTruncated = rows.Count > rowLimit;
         var items = rows.Take(rowLimit).Select(row => new DeadStockRowResponse(
-            row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName, row.PiecesInStock, row.PiecesSold, row.LastSoldOn, row.CostValueAmount)).ToList();
+            row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName, row.PiecesInStock, row.PiecesSold, row.LastSoldOn, row.CostValueAmount, row.SaleValueAmount)).ToList();
         return new DeadStockResponse(storeId, minimumQuantitySold, isTruncated, items);
     }
 
@@ -424,11 +428,14 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
                    and (cast({storeId} as uuid) is null or b.store_id = cast({storeId} as uuid))
             ), sizes as (
                 select h.product_id, h.color_id, h.store_id, r.size_code, min(coalesce(z.sort_order, 0)) as sort_order,
-                       coalesce(sum(b.qty_on_hand), 0) as qty, coalesce(sum(b.qty_on_hand * b.avg_cost), 0) as cost_value
+                       coalesce(sum(b.qty_on_hand), 0) as qty, coalesce(sum(b.qty_on_hand * b.avg_cost), 0) as cost_value,
+                       coalesce(sum(b.qty_on_hand * coalesce(o.sale_price, vp.sale_price, 0)), 0) as sale_value
                   from held h
                   join run r on r.product_id = h.product_id and r.color_id is not distinct from h.color_id
                   left join master.sizes z on z.company_id = {companyId} and z.size_group_id = r.size_group_id and z.size_code = r.size_code
                   left join inv.stock_balances b on b.company_id = {companyId} and b.variant_id = r.variant_id and b.store_id = h.store_id
+                  left join catalog.variant_prices vp on vp.company_id = {companyId} and vp.variant_id = r.variant_id
+                  left join catalog.store_price_overrides o on o.company_id = {companyId} and o.store_id = h.store_id and o.variant_id = r.variant_id
                  group by h.product_id, h.color_id, h.store_id, r.size_code
             )
             select p.id as "ProductId", p.code as "ProductCode", p.name as "ProductName", c.name as "ColorName", s.id as "StoreId", s.name as "StoreName",
@@ -437,7 +444,8 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
                    cast(count(*) filter (where z.qty <= 0) as int) as "MissingSizeCount",
                    cast(count(*) as int) as "TotalSizeCount",
                    cast(coalesce(sum(z.qty) filter (where z.qty > 0), 0) as numeric) as "PieceCount",
-                   cast(coalesce(round(sum(z.cost_value) filter (where z.qty > 0)), 0) as bigint) as "CostValueAmount"
+                   cast(coalesce(round(sum(z.cost_value) filter (where z.qty > 0)), 0) as bigint) as "CostValueAmount",
+                   cast(coalesce(round(sum(z.sale_value) filter (where z.qty > 0)), 0) as bigint) as "SaleValueAmount"
               from sizes z
               join catalog.products p on p.company_id = {companyId} and p.id = z.product_id
               join core.stores s on s.company_id = {companyId} and s.id = z.store_id
@@ -450,7 +458,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
 
         return new CutSizeResponse(storeId, rows.Count > rowLimit, rows.Take(rowLimit).Select(row => new CutSizeRowResponse(
             row.ProductId, row.ProductCode, row.ProductName, row.ColorName, row.StoreId, row.StoreName, row.AvailableSizes ?? "", row.MissingSizes ?? "",
-            row.MissingSizeCount, row.TotalSizeCount, row.PieceCount, row.CostValueAmount)).ToList());
+            row.MissingSizeCount, row.TotalSizeCount, row.PieceCount, row.CostValueAmount, row.SaleValueAmount)).ToList());
     }
 
     public async Task<StockAgingResponse> GetStockAgingAsync(StockAgingFilter filter, int rowLimit, CancellationToken cancellationToken)
@@ -471,10 +479,12 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
             with today as (
                 select least(cast({asOfDate} as date), cast(timezone(co.timezone, now()) as date)) as day from platform.companies co where co.id = {companyId}
             ), stock as (
-                select b.store_id, b.variant_id, v.product_id, v.size_code, h.on_hand, b.avg_cost
+                select b.store_id, b.variant_id, v.product_id, v.size_code, h.on_hand, b.avg_cost, coalesce(o.sale_price, vp.sale_price, 0) as sale_price
                   from inv.stock_balances b
                   join catalog.variants v on v.company_id = b.company_id and v.id = b.variant_id
                   join catalog.products p on p.company_id = v.company_id and p.id = v.product_id
+                  left join catalog.variant_prices vp on vp.company_id = b.company_id and vp.variant_id = b.variant_id
+                  left join catalog.store_price_overrides o on o.company_id = b.company_id and o.store_id = b.store_id and o.variant_id = b.variant_id
                  cross join lateral (
                        select b.qty_on_hand - coalesce(sum(later.qty), 0) as on_hand from inv.stock_ledger later
                         where later.company_id = b.company_id and later.store_id = b.store_id and later.variant_id = b.variant_id
@@ -526,6 +536,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
                    cast(max(a.days) as int) as "OldestDays",
                    cast(round(sum(a.qty * s.avg_cost)) as bigint) as "CostValueAmount",
                    cast(coalesce(round(sum(a.qty * s.avg_cost) filter (where a.days > 90)), 0) as bigint) as "CostValueOver90Amount",
+                   cast(round(sum(a.qty * s.sale_price)) as bigint) as "SaleValueAmount",
                    z.sizes as "Sizes"
               from aged a
               join stock s on s.store_id = a.store_id and s.variant_id = a.variant_id
@@ -539,7 +550,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
 
         return new StockAgingResponse(storeId, rows.Count > rowLimit, rows.Take(rowLimit).Select(row => new StockAgingRowResponse(
             row.ProductId, row.ProductCode, row.ProductName, row.StoreId, row.StoreName, row.PiecesUpTo30, row.Pieces31To60, row.Pieces61To90,
-            row.Pieces91To180, row.PiecesOver180, row.PieceCount, row.OldestDays, row.CostValueAmount, row.CostValueOver90Amount, row.Sizes)).ToList());
+            row.Pieces91To180, row.PiecesOver180, row.PieceCount, row.OldestDays, row.CostValueAmount, row.CostValueOver90Amount, row.Sizes, row.SaleValueAmount)).ToList());
     }
 
     private sealed class StockAgingRow
@@ -559,6 +570,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         public int OldestDays { get; set; }
         public long CostValueAmount { get; set; }
         public long CostValueOver90Amount { get; set; }
+        public long SaleValueAmount { get; set; }
     }
 
     private sealed class CutSizeRow
@@ -575,6 +587,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         public int TotalSizeCount { get; set; }
         public decimal PieceCount { get; set; }
         public long CostValueAmount { get; set; }
+        public long SaleValueAmount { get; set; }
     }
 
     private sealed class DeadStockRow
@@ -588,6 +601,7 @@ public sealed class BusinessReportRepository(DatabaseSession databaseSession, IC
         public decimal PiecesSold { get; set; }
         public DateOnly? LastSoldOn { get; set; }
         public long CostValueAmount { get; set; }
+        public long SaleValueAmount { get; set; }
     }
 
     private sealed class SalesSummaryRow
