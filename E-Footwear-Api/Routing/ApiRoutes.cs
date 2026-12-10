@@ -333,14 +333,6 @@ public static class ApiRoutes
         public const string Remove = "remove";
     }
 
-    /// <summary>Change Product Attributes (docx 4.6).</summary>
-    public static class ProductAttributes
-    {
-        public const string Root = VersionPrefix + "/product-attributes";
-        public const string ProductsWithValue = "products";
-        public const string Apply = "apply";
-    }
-
     /// <summary>Replace Barcodes (docx 4.13), barcode history and the Generate Bar Codes labels.</summary>
     public static class Barcodes
     {

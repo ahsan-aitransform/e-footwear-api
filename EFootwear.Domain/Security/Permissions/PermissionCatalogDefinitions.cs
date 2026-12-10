@@ -41,7 +41,6 @@ internal static class PermissionCatalogDefinitions
             .Screen("PRODUCT_LEDGER", "Product Ledger", PermissionActionSets.Report)
             .Screen("GENERATE_BARCODES", "Generate Barcodes", [PermissionActionCodes.View, PermissionActionCodes.Print])
             .Screen("PRICE_CHECK", "Price Check", PermissionActionSets.ViewOnly)
-            .Screen("CHANGE_ATTRIBUTES", "Change Attributes", PermissionActionSets.Operation)
             .Screen("CHANGE_PRICES_OLD_TO_NEW", "Change Prices (Old to New)", PermissionActionSets.Operation)
             .Screen("CHANGE_PRICES_BY_PERCENTAGE", "Change Prices (In %)", PermissionActionSets.Operation)
             .Screen("CHANGE_DISCOUNTS", "Change Discounts", PermissionActionSets.Operation)

@@ -10,12 +10,11 @@ using static EFootwear.Tests.Catalogue.CatalogueTestHelpers;
 
 namespace EFootwear.Tests.Catalogue;
 
-/// <summary>Replace Barcodes (docx 4.13), the Generate Bar Codes label data, and Change Product Attributes (docx 4.6).</summary>
+/// <summary>Replace Barcodes (docx 4.13) and the Generate Bar Codes label data.</summary>
 [Collection(ApiIntegrationCollection.Name)]
 public class BarcodeAndAttributeApiTests(ApiTestEnvironment environment)
 {
     private static string BarcodeUrl(string segment) => $"{BarcodesUrl}/{segment}";
-    private static string AttributeUrl(string segment) => $"{ProductAttributesUrl}/{segment}";
 
     private async Task<(OwnerCompanyScenario Scenario, CatalogueLookups Lookups)> NewCompanyAsync()
     {
@@ -217,93 +216,5 @@ public class BarcodeAndAttributeApiTests(ApiTestEnvironment environment)
             new { items = new[] { new { variantId = product.Variants.Single().VariantId, copies = 1 } }, storeId = (Guid?)scenario.FirstStoreId });
 
         Assert.Equal(1050, labels[0].GetProperty("salePrice").GetInt64());
-    }
-
-    // ---------- Change Product Attributes ----------
-
-    [Fact]
-    public async Task Changing_the_brand_moves_every_product_of_the_old_brand_and_the_list_shows_them_first()
-    {
-        var (scenario, lookups) = await NewCompanyAsync();
-        var newBrand = await CreateBrandAsync(scenario.OwnerClient, "Servis");
-        var one = await CreateAsync(scenario.OwnerClient, lookups, "One", Variant("40", 1, 2));
-        var two = await CreateAsync(scenario.OwnerClient, lookups, "Two", Variant("40", 1, 2));
-
-        var list = await OwnerCompanyScenario.ReadJsonAsync(await scenario.OwnerClient.GetAsync($"{AttributeUrl(ApiRoutes.ProductAttributes.ProductsWithValue)}?fieldType=BRAND&oldValueId={lookups.BrandId}"));
-        Assert.Equal(2, list.GetProperty("totalCount").GetInt32());
-
-        var applied = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, AttributeUrl(ApiRoutes.ProductAttributes.Apply),
-            new { fieldType = "BRAND", oldValueId = lookups.BrandId, newValueId = newBrand, clientTransactionId = (Guid?)null });
-
-        Assert.Equal(2, applied.GetProperty("changedProductCount").GetInt32());
-        Assert.Equal(newBrand, (await GetProductAsync(scenario.OwnerClient, one.ProductId)).GetProperty("brandId").GetGuid());
-        Assert.Equal(newBrand, (await GetProductAsync(scenario.OwnerClient, two.ProductId)).GetProperty("brandId").GetGuid());
-        var again = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, AttributeUrl(ApiRoutes.ProductAttributes.Apply),
-            new { fieldType = "BRAND", oldValueId = lookups.BrandId, newValueId = newBrand, clientTransactionId = (Guid?)null });
-        Assert.Equal(0, again.GetProperty("changedProductCount").GetInt32());
-    }
-
-    [Fact]
-    public async Task Changing_the_category_also_moves_the_product_to_the_department_of_the_new_category()
-    {
-        var (scenario, lookups) = await NewCompanyAsync();
-        var bags = (await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, TestScenarioBuilder.Url(ApiRoutes.MasterData.Departments), new { name = "Bags" })).GetProperty("id").GetGuid();
-        var totes = await CreateCategoryAsync(scenario.OwnerClient, bags, "Totes");
-        var product = await CreateAsync(scenario.OwnerClient, lookups, "One", Variant("40", 1, 2));
-
-        await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, AttributeUrl(ApiRoutes.ProductAttributes.Apply),
-            new { fieldType = "CATEGORY", oldValueId = lookups.CategoryId, newValueId = totes, clientTransactionId = (Guid?)null });
-
-        var after = await GetProductAsync(scenario.OwnerClient, product.ProductId);
-        Assert.Equal(totes, after.GetProperty("categoryId").GetGuid());
-        Assert.Equal(bags, after.GetProperty("departmentId").GetGuid());
-    }
-
-    [Fact]
-    public async Task Changing_a_colour_skips_a_product_that_already_has_the_size_in_the_new_colour_and_says_which()
-    {
-        var (scenario, lookups) = await NewCompanyAsync();
-        var plain = await CreateAsync(scenario.OwnerClient, lookups, "Plain", Variant("40", 1, 2, colorId: lookups.BlackColorId));
-        var both = await CreateAsync(scenario.OwnerClient, lookups, "Both", Variant("40", 1, 2, barcode: "BLK", colorId: lookups.BlackColorId), Variant("40", 1, 2, barcode: "BRN", colorId: lookups.BrownColorId));
-
-        var applied = await OwnerCompanyScenario.PostJsonAsync(scenario.OwnerClient, AttributeUrl(ApiRoutes.ProductAttributes.Apply),
-            new { fieldType = "COLOR", oldValueId = lookups.BlackColorId, newValueId = lookups.BrownColorId, clientTransactionId = (Guid?)null });
-
-        Assert.Equal(1, applied.GetProperty("changedProductCount").GetInt32());
-        var skipped = Assert.Single(applied.GetProperty("skippedProducts").EnumerateArray());
-        Assert.Contains("Both", skipped.GetString());
-        var plainVariant = (await GetProductAsync(scenario.OwnerClient, plain.ProductId)).GetProperty("variants")[0];
-        Assert.Equal(lookups.BrownColorId, plainVariant.GetProperty("colorId").GetGuid());
-    }
-
-    [Fact]
-    public async Task A_new_attribute_value_must_exist_in_the_company_differ_from_the_old_one_and_be_a_known_field()
-    {
-        var (scenario, lookups) = await NewCompanyAsync();
-        var (rival, rivalLookups) = await NewCompanyAsync();
-
-        Task<HttpResponseMessage> Apply(string field, Guid oldValue, Guid newValue) => scenario.OwnerClient.PostAsJsonAsync(AttributeUrl(ApiRoutes.ProductAttributes.Apply),
-            new { fieldType = field, oldValueId = oldValue, newValueId = newValue, clientTransactionId = (Guid?)null });
-
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.BadRequest, await Apply("BRAND", lookups.BrandId, lookups.BrandId));
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.BadRequest, await Apply("BRAND", lookups.BrandId, Guid.NewGuid()));
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.BadRequest, await Apply("BRAND", lookups.BrandId, rivalLookups.BrandId)); // another company's value is invisible
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.BadRequest, await Apply("PASSWORD", lookups.BrandId, Guid.NewGuid()));
-        Assert.NotNull(rival);
-    }
-
-    [Fact]
-    public async Task The_attribute_screen_checks_view_for_the_list_and_edit_for_the_change()
-    {
-        var (scenario, lookups) = await NewCompanyAsync();
-        var newBrand = await CreateBrandAsync(scenario.OwnerClient, "Servis");
-        var viewer = await scenario.SignInManagerWithPermissionsAsync(PermissionCodes.Products.ChangeAttributes.View);
-        var nobody = await scenario.SignInManagerWithPermissionsAsync();
-        var query = $"{AttributeUrl(ApiRoutes.ProductAttributes.ProductsWithValue)}?fieldType=BRAND&oldValueId={lookups.BrandId}";
-
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.Forbidden, await nobody.GetAsync(query));
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.OK, await viewer.GetAsync(query));
-        TestScenarioBuilder.AssertStatus(HttpStatusCode.Forbidden, await viewer.PostAsJsonAsync(AttributeUrl(ApiRoutes.ProductAttributes.Apply),
-            new { fieldType = "BRAND", oldValueId = lookups.BrandId, newValueId = newBrand, clientTransactionId = (Guid?)null }));
     }
 }

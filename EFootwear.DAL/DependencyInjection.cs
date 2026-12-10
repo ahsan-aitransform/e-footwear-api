@@ -207,7 +207,6 @@ public static class DependencyInjection
         services.AddScoped<IProductLedgerRepository, ProductLedgerRepository>();
         services.AddScoped<IBulkPriceRepository, BulkPriceRepository>();
         services.AddScoped<IProductDiscountRepository, ProductDiscountRepository>();
-        services.AddScoped<IProductAttributeRepository, ProductAttributeRepository>();
         services.AddScoped<IBarcodeRepository, BarcodeRepository>();
         services.AddScoped<IPriceBandRepository, PriceBandRepository>();
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
@@ -217,7 +216,6 @@ public static class DependencyInjection
         services.AddScoped<ProductLedgerService>();
         services.AddScoped<BulkPriceChangeService>();
         services.AddScoped<ProductDiscountService>();
-        services.AddScoped<ProductAttributeService>();
         services.AddScoped<BarcodeService>();
         services.AddScoped<PriceBandService>();
         services.AddScoped<ProductImageService>();

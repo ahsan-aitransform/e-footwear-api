@@ -15,7 +15,6 @@ public static class CatalogueTestHelpers
     public static readonly string ProductsUrl = TestScenarioBuilder.Url(ApiRoutes.Products.Root);
     public static readonly string ProductPricesUrl = TestScenarioBuilder.Url(ApiRoutes.ProductPrices.Root);
     public static readonly string ProductDiscountsUrl = TestScenarioBuilder.Url(ApiRoutes.ProductDiscounts.Root);
-    public static readonly string ProductAttributesUrl = TestScenarioBuilder.Url(ApiRoutes.ProductAttributes.Root);
     public static readonly string BarcodesUrl = TestScenarioBuilder.Url(ApiRoutes.Barcodes.Root);
     public static readonly string PriceBandsUrl = TestScenarioBuilder.Url(ApiRoutes.PriceBands.Root);
 

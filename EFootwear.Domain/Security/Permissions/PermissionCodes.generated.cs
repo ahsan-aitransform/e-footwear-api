@@ -102,12 +102,6 @@ public static class PermissionCodes
         {
             public const string View = "PRODUCTS.PRICE_CHECK.VIEW";
         }
-        /// <summary>Change Attributes</summary>
-        public static class ChangeAttributes
-        {
-            public const string View = "PRODUCTS.CHANGE_ATTRIBUTES.VIEW";
-            public const string Edit = "PRODUCTS.CHANGE_ATTRIBUTES.EDIT";
-        }
         /// <summary>Change Prices (Old to New)</summary>
         public static class ChangePricesOldToNew
         {

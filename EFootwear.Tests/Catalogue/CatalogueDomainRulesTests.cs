@@ -138,14 +138,4 @@ public class CatalogueDomainRulesTests
         Assert.Throws<DomainException>(() => ProductImageRules.EnsureValidSlot(0));
         Assert.Throws<DomainException>(() => ProductImageRules.EnsureValidSlot(ProductImageRules.SlotCount + 1));
     }
-
-    [Fact]
-    public void The_attribute_field_codes_include_the_docx_fields_and_the_colour_improvement()
-    {
-        Assert.True(ProductAttributeFieldCodes.IsKnown(ProductAttributeFieldCodes.Unit));
-        Assert.True(ProductAttributeFieldCodes.IsKnown(ProductAttributeFieldCodes.Brand));
-        Assert.True(ProductAttributeFieldCodes.IsKnown(ProductAttributeFieldCodes.Color));
-        Assert.False(ProductAttributeFieldCodes.IsKnown("PASSWORD"));
-        Assert.False(ProductAttributeFieldCodes.IsKnown(null));
-    }
 }
