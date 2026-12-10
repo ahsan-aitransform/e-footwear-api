@@ -23,7 +23,7 @@ public sealed class InventoryLookupService(IInventoryReadRepository readReposito
     {
         EnsureStoreAccess(storeId);
         var cleanedText = searchText?.Trim();
-        if (string.IsNullOrEmpty(cleanedText) || cleanedText.Length < 2) return [];
+        if (string.IsNullOrEmpty(cleanedText)) return [];
         return await readRepository.SearchItemsAsync(storeId, cleanedText, InventoryRules.SearchResultLimit, cancellationToken);
     }
 

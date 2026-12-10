@@ -27,6 +27,21 @@ public class StockAdjustmentApiTests(ApiTestEnvironment environment)
     }
 
     [Fact]
+    public async Task A_product_code_of_one_character_still_finds_its_sizes()
+    {
+        var (scenario, item) = await NewShopAsync();
+        await environment.Database.ExecuteAsOwnerAsync(
+            "update catalog.products set code = '7' where company_id = $1 and id = (select product_id from catalog.variants where id = $2)", scenario.CompanyId, item.VariantId);
+        var url = $"{AdjustmentsUrl}/items/search?storeId={scenario.FirstStoreId}&searchText=";
+
+        var byCode = await GetJsonAsync(scenario.OwnerClient, url + "7");
+        Assert.Equal(item.VariantId, Assert.Single(byCode.EnumerateArray()).GetProperty("variantId").GetGuid());
+
+        // any other single character is still too little to search by
+        Assert.Empty((await GetJsonAsync(scenario.OwnerClient, url + "G")).EnumerateArray());
+    }
+
+    [Fact]
     public async Task Adding_pieces_raises_the_stock_numbers_the_document_and_balances_the_journal()
     {
         var (scenario, item) = await NewShopAsync();

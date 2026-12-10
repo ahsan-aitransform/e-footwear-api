@@ -62,10 +62,14 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
     {
         var databaseContext = await databaseSession.GetDatabaseContextAsync(cancellationToken);
         var rows = await databaseContext.Database.SqlQueryRaw<ItemRow>(ItemSelectSql + """
-               and (position(lower({2}) in lower(pr.name)) > 0 or position(lower({2}) in lower(pr.code)) > 0 or position(lower({2}) in lower(va.barcode)) > 0
-                    or position(lower({2}) in lower(coalesce(pr.name_ur, ''))) > 0)
+               -- one character is too little to search by, but it can be a whole product code
+               and (lower(pr.code) = lower({2})
+                    or (length({2}) >= 2 and (position(lower({2}) in lower(pr.name)) > 0 or position(lower({2}) in lower(pr.code)) > 0
+                        or position(lower({2}) in lower(va.barcode)) > 0 or position(lower({2}) in lower(coalesce(pr.name_ur, ''))) > 0)))
              order by (va.barcode = {2}) desc, (lower(va.barcode) = lower({2})) desc, (lower(pr.code) = lower({2})) desc, pr.name, va.size_code
-             limit {3}
+             -- a product code lists every size of the product, however many: Stock Adjustment fills its grid from it
+             limit greatest({3}, (select count(*) from catalog.variants cv join catalog.products cp on cp.company_id = cv.company_id and cp.id = cv.product_id
+                                   where cv.company_id = {0} and lower(cp.code) = lower({2})))
             """, currentUser.CompanyId, storeId, searchText, limit).ToListAsync(cancellationToken);
         return rows.Select(ToItem).ToList();
     }
