@@ -1,5 +1,8 @@
 using EFootwear.BLL.Dashboards;
 using EFootwear.DAL.Dashboards;
+using EFootwear.BLL.AskAi.Abstractions;
+using EFootwear.BLL.AskAi.Services;
+using EFootwear.DAL.AskAi;
 using EFootwear.BLL.Abstractions;
 using EFootwear.BLL.Common;
 using EFootwear.BLL.Core.Abstractions;
@@ -314,6 +317,16 @@ public static class DependencyInjection
         // <module-registrations:offline-synchronization:end>
 
         // --- Reporting ---
+        // Ask AI (Dashboards > Ask AI): the model's SQL runs on its own read-only login and pool, never on the application's.
+        var askAiSettings = AskAiSettings.FromConfiguration(configuration);
+        services.AddSingleton(askAiSettings);
+        services.AddSingleton(_ => new AskAiReaderDataSource(askAiSettings.ReaderConnectionString is { } askAiReaderConnectionString
+            ? new NpgsqlDataSourceBuilder(askAiReaderConnectionString) { ConnectionStringBuilder = { ApplicationName = "efootwear-ask-ai" } }.Build()
+            : null));
+        services.AddSingleton<IAskAiLanguageModelClient, OpenAiCompatibleLanguageModelClient>();
+        services.AddScoped<IAskAiDataReader, AskAiDataReader>();
+        services.AddScoped<IAskAiRepository, AskAiRepository>();
+        services.AddScoped<AskAiService>();
         // <module-registrations:reporting:end>
 
         // --- Audit ---

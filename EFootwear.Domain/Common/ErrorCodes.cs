@@ -36,6 +36,9 @@ public static class ErrorCodes
     /// <summary>The database is behind the application: a migration has not been applied.</summary>
     public const string DatabaseOutOfDate = "DATABASE_OUT_OF_DATE";
 
+    /// <summary>Ask AI has no language model key or no read-only database login configured on this server.</summary>
+    public const string AskAiNotConfigured = "ASK_AI_NOT_CONFIGURED";
+
     /// <summary>The default code for an error kind, used when the thrower does not name a more specific one.</summary>
     public static string ForKind(ErrorKind kind) => kind switch
     {

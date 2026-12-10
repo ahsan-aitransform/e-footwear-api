@@ -1385,6 +1385,11 @@ public static class PermissionCodes
             public const string Print = "DASHBOARDS.TRANSFER_OPPORTUNITIES.PRINT";
             public const string Export = "DASHBOARDS.TRANSFER_OPPORTUNITIES.EXPORT";
         }
+        /// <summary>Ask AI</summary>
+        public static class AskAi
+        {
+            public const string View = "DASHBOARDS.ASK_AI.VIEW";
+        }
     }
     /// <summary>Offline Synchronization</summary>
     public static class OfflineSynchronization

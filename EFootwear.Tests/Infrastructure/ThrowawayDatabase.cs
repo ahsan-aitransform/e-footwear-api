@@ -29,6 +29,13 @@ public sealed class ThrowawayDatabase : IAsyncDisposable
     /// <summary>Connects as the test login role: the same kind of connection the API uses.</summary>
     public string ApplicationLoginConnectionString { get; }
 
+    /// <summary>Connects as the Ask AI test login: may read only the ask_ai views (migration 1532).</summary>
+    public string AskAiReaderLoginConnectionString => new NpgsqlConnectionStringBuilder(ApplicationLoginConnectionString)
+    {
+        Username = TestDatabaseSettings.AskAiReaderLoginRoleName,
+        Password = TestDatabaseSettings.AskAiReaderLoginRolePassword,
+    }.ConnectionString;
+
     public NpgsqlDataSource OwnerDataSource { get; }
 
     public static async Task<ThrowawayDatabase> CreateAsync(bool applyMigrations)
@@ -58,7 +65,10 @@ public sealed class ThrowawayDatabase : IAsyncDisposable
             await database.InstallBaselineAsync();
             await database.GrantApplicationRoleToTestLoginAsync();
             if (applyMigrations)
+            {
                 await database.ApplyMigrationsAsync();
+                await database.ExecuteAsOwnerAsync($"grant pos_ai_reader to {TestDatabaseSettings.AskAiReaderLoginRoleName}");
+            }
         }
         catch
         {
@@ -102,15 +112,21 @@ public sealed class ThrowawayDatabase : IAsyncDisposable
     // so the developer's real application login (and its password) is never touched.
     private static async Task EnsureApplicationLoginRoleAsync(NpgsqlConnection connection)
     {
+        await EnsureLoginRoleAsync(connection, TestDatabaseSettings.ApplicationLoginRoleName, TestDatabaseSettings.ApplicationLoginRolePassword);
+        await EnsureLoginRoleAsync(connection, TestDatabaseSettings.AskAiReaderLoginRoleName, TestDatabaseSettings.AskAiReaderLoginRolePassword);
+    }
+
+    private static async Task EnsureLoginRoleAsync(NpgsqlConnection connection, string roleName, string password)
+    {
         try
         {
             await ExecuteAsync(connection,
                 $"""
                 do $$
                 begin
-                    if not exists (select 1 from pg_roles where rolname = '{TestDatabaseSettings.ApplicationLoginRoleName}') then
-                        create role {TestDatabaseSettings.ApplicationLoginRoleName} login nobypassrls nosuperuser nocreatedb nocreaterole
-                            password '{TestDatabaseSettings.ApplicationLoginRolePassword}';
+                    if not exists (select 1 from pg_roles where rolname = '{roleName}') then
+                        create role {roleName} login nobypassrls nosuperuser nocreatedb nocreaterole
+                            password '{password}';
                     end if;
                 end $$
                 """);

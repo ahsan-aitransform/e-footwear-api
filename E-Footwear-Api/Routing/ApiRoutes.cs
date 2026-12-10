@@ -524,5 +524,12 @@ public static class ApiRoutes
         public const string ShoppingBagRemovals = "shopping-bags/removals";
     }
 
+    public static class AskAi
+    {
+        public const string Root = VersionPrefix + "/ask-ai";
+        public const string Status = "status";
+        public const string Questions = "questions";
+    }
+
     // <api-routes:end> (add one nested class per new controller above this line)
 }

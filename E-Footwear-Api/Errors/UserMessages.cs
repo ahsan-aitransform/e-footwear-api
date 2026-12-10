@@ -20,4 +20,6 @@ public static class UserMessages
     public const string AddressNotFound = "What you asked for was not found.";
     public const string ValueNotValid = "This value is not valid.";
     public const string ValueRequired = "This field is required.";
+    public const string AskAiNotConfigured = "Ask AI is not set up on this server yet. The administrator must add the AI key and the read-only database login.";
+    public const string AskAiHourlyLimitReached = "You have asked the most questions allowed in one hour. Try again later.";
 }

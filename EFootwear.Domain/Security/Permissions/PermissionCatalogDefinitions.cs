@@ -218,7 +218,8 @@ internal static class PermissionCatalogDefinitions
             .Screen("INVENTORY_MANAGER_DASHBOARD", "Inventory Manager Dashboard", PermissionActionSets.ViewOnly)
             .Screen("PRODUCT_PERFORMANCE_ANALYTICS", "Product Performance Analytics", PermissionActionSets.Report)
             .Screen("PRICE_BAND_ANALYTICS", "Price Band Analytics", PermissionActionSets.Report)
-            .Screen("TRANSFER_OPPORTUNITIES", "Stock Transfer Opportunities", PermissionActionSets.Report);
+            .Screen("TRANSFER_OPPORTUNITIES", "Stock Transfer Opportunities", PermissionActionSets.Report)
+            .Screen("ASK_AI", "Ask AI", PermissionActionSets.ViewOnly);
 
         builder.Module("OFFLINE_SYNCHRONIZATION", "Offline Synchronization")
             .Screen("SYNCHRONIZATION_MONITORING", "Synchronization Monitoring", [PermissionActionCodes.View, PermissionActionCodes.Export])
