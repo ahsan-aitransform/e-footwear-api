@@ -33,4 +33,5 @@ public sealed record ProductVariantListItemResponse(
     string? GenderName,
     string? SeasonName,
     string Status,
-    string? PriceBandName = null);
+    string? PriceBandName = null,
+    long? AverageCost = null);

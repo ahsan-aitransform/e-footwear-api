@@ -28,6 +28,7 @@ public sealed class ProductListingService(IProductListingRepository productListi
         var items = page.Items.Select(row => row with
         {
             PurchasePrice = showsPurchasePrice ? row.PurchasePrice : null,
+            AverageCost = showsPurchasePrice ? row.AverageCost : null,
             MarginPercent = showsMargin ? row.MarginPercent : null,
             MarkupPercent = showsMargin ? row.MarkupPercent : null,
         }).ToList();

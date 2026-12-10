@@ -33,7 +33,9 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
     private const string ItemSelectSql = """
         select va.id as "VariantId", pr.code as "ProductCode", pr.name as "ProductName", pr.name_ur as "ProductNameUrdu", u.name as "UnitName",
                va.size_code as "SizeCode", col.name as "ColorName", va.barcode as "Barcode", coalesce(sb.qty_on_hand, 0) as "StockQuantity",
-               cast(vp.purchase_price as bigint) as "PurchasePriceAmount"
+               cast(vp.purchase_price as bigint) as "PurchasePriceAmount",
+               -- the weighted average cost of the pieces this store holds
+               cast(round(coalesce(sb.avg_cost, 0)) as bigint) as "AverageCostAmount"
           from catalog.variants va
           join catalog.products pr on pr.company_id = va.company_id and pr.id = va.product_id
           join catalog.variant_prices vp on vp.company_id = va.company_id and vp.variant_id = va.id
@@ -85,7 +87,7 @@ public sealed class InventoryReadRepository(DatabaseSession databaseSession, ICu
     }
 
     private static InventoryItemResponse ToItem(ItemRow row) => new(row.VariantId, row.ProductCode, row.ProductName, row.ProductNameUrdu, row.UnitName,
-        row.SizeCode, row.ColorName, row.Barcode, row.StockQuantity, row.PurchasePriceAmount);
+        row.SizeCode, row.ColorName, row.Barcode, row.StockQuantity, row.PurchasePriceAmount, row.AverageCostAmount);
 
     public async Task<PagedResult<NonZeroStockRowResponse>> ListNonZeroStockAsync(Guid storeId, PageRequest pageRequest, CancellationToken cancellationToken)
     {

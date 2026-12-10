@@ -18,4 +18,5 @@ public sealed record ProductReportRowResponse(
     Guid StoreId,
     string StoreName,
     decimal StockQuantity,
-    string? PriceBandName = null);
+    string? PriceBandName = null,
+    long? AverageCost = null);

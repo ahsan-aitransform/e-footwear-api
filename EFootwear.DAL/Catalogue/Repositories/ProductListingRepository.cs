@@ -82,7 +82,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         var rows = databaseContext.Database.SqlQueryRaw<VariantListRow>($"""
             select count(*) over() as "TotalCount", p.id as "ProductId", v.id as "VariantId", p.code as "ProductCode", v.barcode as "Barcode",
                    p.name as "ProductName", p.name_ur as "ProductNameUrdu", u.name as "UnitName", v.size_code as "SizeCode", col.name as "ColorName",
-                   coalesce(stock.quantity, 0) as "StockQuantity", vp.purchase_price as "PurchasePrice", {salePrice} as "SalePrice",
+                   coalesce(stock.quantity, 0) as "StockQuantity", stock.average_cost as "AverageCost", vp.purchase_price as "PurchasePrice", {salePrice} as "SalePrice",
                    {discountPercent} as "DiscountPercent", {discountAmount} as "DiscountAmount",
                    d.name as "DepartmentName", c.name as "CategoryName", vn.name as "VendorName", b.name as "BrandName", g.name as "GenderName", s.name as "SeasonName",
                    case when p.status = 'ACTIVE' then v.status else p.status end as "Status",
@@ -101,7 +101,9 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             left join master.colors col on col.company_id = v.company_id and col.id = v.color_id
             {storePriceJoin}
             {effectivePriceJoin}
-            left join lateral (select sum(sb.qty_on_hand) as quantity from inv.stock_balances sb
+            left join lateral (select sum(sb.qty_on_hand) as quantity,
+                                      cast(round(sum(sb.qty_on_hand * sb.avg_cost) / nullif(sum(sb.qty_on_hand), 0)) as bigint) as average_cost
+                                 from inv.stock_balances sb
                                where sb.company_id = v.company_id and sb.variant_id = v.id {stockStoreCondition}) stock on true
             where {where}
             """, parameters.ToArray());
@@ -258,6 +260,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
                       join master.colors col on col.company_id = cv.company_id and col.id = cv.color_id
                      where cv.company_id = p.company_id and cv.product_id = p.id and not cv.is_deleted) as "ColorName",
                    st.id as "StoreId", st.name as "StoreName", coalesce(sum(sb.qty_on_hand), 0) as "StockQuantity",
+                   cast(round(sum(sb.qty_on_hand * sb.avg_cost) / nullif(sum(sb.qty_on_hand), 0)) as bigint) as "AverageCost",
                    string_agg(distinct pb.name, ', ' order by pb.name) as "PriceBandName"
             from catalog.products p
             join catalog.variants v on v.company_id = p.company_id and v.product_id = p.id and not v.is_deleted
@@ -276,7 +279,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
             new CursorOrder<ProductReportRow>().Ascending(row => row.ProductName).Ascending(row => row.ProductId).Ascending(row => row.StoreName)
                                                .Ascending(row => row.StoreId),
             pageRequest, row => row.TotalCount, row => new ProductReportRowResponse(row.ProductId, row.ProductCode, row.ProductName, row.PurchasePrice, row.SalePrice, row.VendorName, row.BrandName,
-                                                                    row.SeasonName, row.ColorName, row.StoreId, row.StoreName, row.StockQuantity, row.PriceBandName), cancellationToken);
+                                                                    row.SeasonName, row.ColorName, row.StoreId, row.StoreName, row.StockQuantity, row.PriceBandName, row.AverageCost), cancellationToken);
     }
 
     public async Task<BarcodeLabelData?> FindLabelDataAsync(Guid variantId, Guid? storeId, CancellationToken cancellationToken)
@@ -319,11 +322,12 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
         return new ProductVariantListItemResponse(row.ProductId, row.VariantId, row.ProductCode, row.Barcode, row.ProductName, row.ProductNameUrdu, row.UnitName,
             row.SizeCode, row.ColorName, row.StockQuantity, row.PurchasePrice, row.SalePrice, row.DiscountPercent, row.DiscountAmount, netPrice,
             ProductPricingFormulas.MarginPercent(netPrice, row.PurchasePrice), ProductPricingFormulas.MarkupPercent(netPrice, row.PurchasePrice),
-            row.DepartmentName, row.CategoryName, row.VendorName, row.BrandName, row.GenderName, row.SeasonName, row.Status, row.PriceBandName);
+            row.DepartmentName, row.CategoryName, row.VendorName, row.BrandName, row.GenderName, row.SeasonName, row.Status, row.PriceBandName, row.AverageCost);
     }
 
     private sealed class VariantListRow
     {
+        public long? AverageCost { get; set; }
         public decimal? SizeNumber { get; set; }
         public decimal? PriceBandMinimum { get; set; }
         public string? PriceBandName { get; set; }
@@ -389,6 +393,7 @@ public sealed class ProductListingRepository(DatabaseSession databaseSession, IC
 
     private sealed class ProductReportRow
     {
+        public long? AverageCost { get; set; }
         public string? PriceBandName { get; set; }
         public long TotalCount { get; set; }
         public Guid ProductId { get; set; }

@@ -21,6 +21,7 @@ internal sealed class ItemRow
     public string Barcode { get; set; } = "";
     public decimal StockQuantity { get; set; }
     public long PurchasePriceAmount { get; set; }
+    public long AverageCostAmount { get; set; }
 }
 
 internal sealed class NonZeroStockRow

@@ -11,7 +11,8 @@ public sealed record InventoryItemResponse(
     string? ColorName,
     string Barcode,
     decimal StockQuantity,
-    long PurchasePriceAmount);
+    long PurchasePriceAmount,
+    long AverageCostAmount);
 
 /// <summary>A row of the non-zero stock list (docx 5.8): what the books say is in the store.</summary>
 public sealed record NonZeroStockRowResponse(
